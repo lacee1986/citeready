@@ -194,8 +194,19 @@
       .join("");
   }
 
-  async function verifyKey(keyToCheck) {
-    licenseStatus.textContent = "Checking license key...";
+  function setLicenseStatus(text, tone = "") {
+    licenseStatus.className = `status-note ${tone ? `status-${tone}` : "muted"}`;
+    if (tone === "working") {
+      licenseStatus.innerHTML = `<span class="spinner" aria-hidden="true"></span><span>${esc(text)}</span>`;
+    } else {
+      licenseStatus.textContent = text;
+    }
+  }
+
+  async function verifyKey(keyToCheck, options = {}) {
+    if (!options.silent) {
+      setLicenseStatus("Checking license key...", "working");
+    }
     try {
       const res = await fetch("/api/unlock/verify", {
         method: "POST",
@@ -207,25 +218,38 @@
         verifiedKey = null;
         downloadActions.classList.add("hidden");
         agencyBox.classList.add("hidden");
-        licenseStatus.textContent = data.error || "Invalid license key.";
-        return;
+        setLicenseStatus(data.error || "Invalid license key.", "error");
+        return null;
       }
       verifiedKey = keyToCheck;
-      licenseStatus.textContent = `Verified (${data.tier} tier, ${data.creditsRemaining} site credit(s) left)`;
+      if (!options.keepStatus) {
+        setLicenseStatus(`Verified (${data.tier} tier, ${data.creditsRemaining} site credit(s) left)`, "ok");
+      }
       downloadActions.classList.remove("hidden");
       if (data.tier === "agency") {
         agencyBox.classList.remove("hidden");
       } else {
         agencyBox.classList.add("hidden");
       }
+      return data;
     } catch {
-      licenseStatus.textContent = "Network error while checking key.";
+      setLicenseStatus("Network error while checking key.", "error");
+      return null;
     }
   }
 
-  verifyBtn.addEventListener("click", () => {
+  verifyBtn.addEventListener("click", async () => {
     const val = licenseInput.value.trim();
-    if (val) verifyKey(val);
+    if (!val) return;
+    verifyBtn.disabled = true;
+    const prevText = verifyBtn.textContent;
+    verifyBtn.textContent = "Checking...";
+    try {
+      await verifyKey(val);
+    } finally {
+      verifyBtn.disabled = false;
+      verifyBtn.textContent = prevText;
+    }
   });
 
   devKeyBtn.addEventListener("click", async () => {
@@ -251,7 +275,11 @@
 
   downloadZipBtn.addEventListener("click", async () => {
     if (!currentScan || !verifiedKey) return;
-    licenseStatus.textContent = "Crawling up to 15 pages and building zip archive...";
+    downloadZipBtn.disabled = true;
+    openReportBtn.disabled = true;
+    const prevText = downloadZipBtn.textContent;
+    downloadZipBtn.textContent = "Crawling pages & building zip...";
+    setLicenseStatus("Crawling up to 15 pages and packaging your zip (usually 5–15 seconds)...", "working");
     try {
       const res = await fetch("/api/fixpack/download", {
         method: "POST",
@@ -270,41 +298,62 @@
       const blob = await res.blob();
       const dlUrl = URL.createObjectURL(blob);
       const a = document.createElement("a");
+      const filename = `citeready-fixpack-${currentScan.domain}.zip`;
       a.href = dlUrl;
-      a.download = `citeready-fixpack-${currentScan.domain}.zip`;
+      a.download = filename;
       document.body.appendChild(a);
       a.click();
       a.remove();
       URL.revokeObjectURL(dlUrl);
-      await verifyKey(verifiedKey);
+      const updated = await verifyKey(verifiedKey, { silent: true, keepStatus: true });
+      const creditsNote = updated ? ` (${updated.creditsRemaining} site credit(s) left)` : "";
+      setLicenseStatus(`Download started: ${filename}${creditsNote}`, "ok");
     } catch (err) {
-      licenseStatus.textContent = err.message;
+      setLicenseStatus(err.message || "Download failed.", "error");
+    } finally {
+      downloadZipBtn.disabled = false;
+      openReportBtn.disabled = false;
+      downloadZipBtn.textContent = prevText;
     }
   });
 
   openReportBtn.addEventListener("click", async () => {
     if (!currentScan || !verifiedKey) return;
-    const res = await fetch("/api/fixpack/report", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        licenseKey: verifiedKey,
-        scanId: currentScan.scanId,
-        url: currentScan.url,
-        whiteLabel: whiteLabelPayload()
-      })
-    });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      licenseStatus.textContent = err.error || "Could not generate report.";
-      return;
-    }
-    const html = await res.text();
-    const w = window.open("", "_blank");
-    if (w) {
-      w.document.open();
-      w.document.write(html);
-      w.document.close();
+    openReportBtn.disabled = true;
+    downloadZipBtn.disabled = true;
+    const prevText = openReportBtn.textContent;
+    openReportBtn.textContent = "Generating report...";
+    setLicenseStatus("Preparing printable audit report...", "working");
+    try {
+      const res = await fetch("/api/fixpack/report", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          licenseKey: verifiedKey,
+          scanId: currentScan.scanId,
+          url: currentScan.url,
+          whiteLabel: whiteLabelPayload()
+        })
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        setLicenseStatus(err.error || "Could not generate report.", "error");
+        return;
+      }
+      const html = await res.text();
+      const w = window.open("", "_blank");
+      if (w) {
+        w.document.open();
+        w.document.write(html);
+        w.document.close();
+      }
+      setLicenseStatus("Opened printable audit report in a new tab.", "ok");
+    } catch {
+      setLicenseStatus("Network error while generating report.", "error");
+    } finally {
+      openReportBtn.disabled = false;
+      downloadZipBtn.disabled = false;
+      openReportBtn.textContent = prevText;
     }
   });
 

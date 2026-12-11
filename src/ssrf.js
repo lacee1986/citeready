@@ -4,7 +4,7 @@ import net from "node:net";
 const DEFAULT_TIMEOUT_MS = 8000;
 const DEFAULT_MAX_BYTES = 2 * 1024 * 1024; // 2 MB
 const MAX_REDIRECTS = 5;
-export const USER_AGENT = "CiteReadyBot/1.0 (+https://citeready.app)";
+export const USER_AGENT = "CiteReadyBot/1.0 (+https://citeready-ofm7.onrender.com)";
 
 /**
  * Checks whether an IPv4 address string falls into any private, loopback,
