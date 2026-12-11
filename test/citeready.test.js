@@ -9,6 +9,7 @@ import { normalizeUrl, assertPublicHost, isPrivateIp, safeFetch } from "../src/s
 import { analyzeAiBots } from "../src/robots.js";
 import { analyzeSite } from "../src/analyzer.js";
 import { generateFixPack, streamFixPackZip } from "../src/fixpack.js";
+import { verifyLicenseKey } from "../src/payments.js";
 import { createApp } from "../src/server.js";
 
 const tempDirs = [];
@@ -330,5 +331,34 @@ describe("Express API Integration", () => {
     } finally {
       await new Promise((resolve) => server.close(resolve));
     }
+  });
+
+  it("validates and persists Polar license keys using organization_id", async () => {
+    const storePath = makeTempStore();
+    let apiCalls = 0;
+    const mockFetch = async () => {
+      apiCalls += 1;
+      return {
+        ok: true,
+        json: async () => ({ status: "granted", benefit_id: "ben_agency" })
+      };
+    };
+
+    const env = {
+      POLAR_ORGANIZATION_ID: "org_123",
+      POLAR_AGENCY_BENEFIT_ID: "ben_agency"
+    };
+
+    const first = await verifyLicenseKey("cr-agy-test1234", env, storePath, mockFetch);
+    assert.equal(first.valid, true);
+    assert.equal(first.license.key, "CR-AGY-TEST1234");
+    assert.equal(first.license.tier, "agency");
+    assert.equal(first.license.creditsRemaining, 10);
+    assert.equal(apiCalls, 1);
+
+    const second = await verifyLicenseKey("CR-AGY-TEST1234", env, storePath, mockFetch);
+    assert.equal(second.valid, true);
+    assert.equal(second.license.key, "CR-AGY-TEST1234");
+    assert.equal(apiCalls, 1);
   });
 });

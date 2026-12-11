@@ -81,22 +81,29 @@ export async function verifyLicenseKey(rawKey, env = process.env, storePath, fet
 
   const token = (env.POLAR_ACCESS_TOKEN || "").trim();
   const orgId = (env.POLAR_ORGANIZATION_ID || "").trim();
-  if (token && orgId) {
+  if (orgId) {
     try {
+      const headers = { "Content-Type": "application/json" };
+      if (token) headers.Authorization = `Bearer ${token}`;
+
       const res = await fetchFn("https://api.polar.sh/v1/customer-portal/license-keys/validate", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`
-        },
+        headers,
         body: JSON.stringify({ key, organization_id: orgId })
       });
       if (res.ok) {
         const data = await res.json();
-        const agencyId = (env.POLAR_AGENCY_PRODUCT_ID || "").trim();
-        const tier = agencyId && data.benefit_id === agencyId ? "agency" : "solo";
-        const created = createLicense({ tier, source: "polar-api" }, storePath);
-        return { valid: true, license: created };
+        if (data && (!data.status || data.status === "granted")) {
+          const agencyBenefitId = (env.POLAR_AGENCY_BENEFIT_ID || "").trim();
+          const agencyProductId = (env.POLAR_AGENCY_PRODUCT_ID || "").trim();
+          const isAgency =
+            (agencyBenefitId && data.benefit_id === agencyBenefitId) ||
+            (agencyProductId && data.benefit_id === agencyProductId) ||
+            /^CR-AGY/i.test(key);
+          const tier = isAgency ? "agency" : "solo";
+          const created = createLicense({ key, tier, source: "polar-api" }, storePath);
+          return { valid: true, license: created };
+        }
       }
     } catch {
       // Fall through to invalid response

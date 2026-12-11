@@ -1,0 +1,13 @@
+# CiteReady
+
+> Instant AI Search (GEO) Readiness Scanner & Fix Pack by Cairn Digital. Checks 26 technical criteria across 14 AI crawlers and generates ready-to-deploy `llms.txt`, `llms-full.txt`, AI `robots.txt` policies, JSON-LD schema markup, and printable audit reports.
+
+## Product & Pricing
+- [Home & Free 26-Check Scanner](/): Paste any public URL for a free 0-100 AI Readiness audit, 14-bot crawler matrix, top 3 priority fixes, and live Fix Pack previews.
+- Solo Fix Pack (€19 one-time): Multi-page crawl (up to 15 pages) plus downloadable `.zip` bundle (`llms.txt`, `llms-full.txt`, `robots-ai-policy.txt`, `schema-markup.html`, `audit-report.html`, `IMPLEMENTATION-GUIDE.md`).
+- Agency 10-Pack (€49 one-time): 10 full Fix Pack downloads plus custom white-label branding on PDF audit reports.
+
+## Support & Legal
+- [Privacy Policy](/privacy.html)
+- [Terms of Service](/terms.html)
+- Support Email: citeready@protonmail.com

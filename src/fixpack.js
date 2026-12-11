@@ -347,6 +347,8 @@ Open \`schema-markup.html\`, update the placeholder \`sameAs\` social links with
 
 ## Step 4: Re-Scan & Verify
 Return to CiteReady and run a fresh scan on \`${scanResult.domain}\` to verify your updated score and AI bot matrix.
+
+Need help? Email \`citeready@protonmail.com\`.
 `;
 }
 

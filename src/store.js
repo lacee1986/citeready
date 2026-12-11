@@ -74,11 +74,12 @@ export function addWaitlistLead({ email, domain, tier }, storePath = STORE_PATH)
   return entry;
 }
 
-export function createLicense({ tier, email = "", source = "manual" }, storePath = STORE_PATH) {
+export function createLicense({ key = "", tier, email = "", source = "manual" }, storePath = STORE_PATH) {
   const store = readStore(storePath);
   const normalizedTier = tier === "agency" ? "agency" : "solo";
   const prefix = normalizedTier === "agency" ? "CR-AGY" : "CR-SOLO";
-  const code = `${prefix}-${crypto.randomBytes(4).toString("hex").toUpperCase()}`;
+  const cleanExplicit = String(key || "").trim().toUpperCase();
+  const code = cleanExplicit || `${prefix}-${crypto.randomBytes(4).toString("hex").toUpperCase()}`;
   const license = {
     key: code,
     tier: normalizedTier,
