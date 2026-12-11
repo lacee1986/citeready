@@ -1,0 +1,17 @@
+{
+  "name": "citeready",
+  "version": "1.0.0",
+  "description": "CiteReady — Instant AI Search (GEO) Readiness Scanner & Fix Pack by Cairn Digital",
+  "type": "module",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "archiver": "^7.0.1",
+    "cheerio": "^1.0.0",
+    "dotenv": "^16.4.5",
+    "express": "^4.21.1"
+  }
+}
