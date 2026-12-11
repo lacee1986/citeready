@@ -68,17 +68,17 @@
     scanBtn.disabled = true;
 
     const stages = [
-      "Fetching homepage & HTTP headers...",
+      "Fetching homepage and HTTP headers...",
       "Checking 14 AI crawlers in robots.txt...",
-      "Inspecting /llms.txt, sitemaps & JSON-LD...",
-      "Calculating 26-check AI Readiness score..."
+      "Inspecting /llms.txt, sitemaps, and JSON-LD...",
+      "Scoring 26 technical checks..."
     ];
     let stageIdx = 0;
     loadingStage.textContent = stages[0];
     const stageTimer = setInterval(() => {
       stageIdx = (stageIdx + 1) % stages.length;
       loadingStage.textContent = stages[stageIdx];
-    }, 1100);
+    }, 1000);
 
     try {
       const res = await fetch("/api/scan", {
@@ -105,33 +105,30 @@
   });
 
   function renderScan(d) {
-    const circumference = 314.16;
-    const offset = circumference - (circumference * Math.max(0, Math.min(100, d.score))) / 100;
-    const arc = document.getElementById("gauge-arc");
-    arc.style.strokeDashoffset = String(offset);
-    arc.style.stroke = d.score >= 80 ? "#059669" : d.score >= 55 ? "#d97706" : "#dc2626";
-
-    document.getElementById("res-score").textContent = String(d.score);
-    document.getElementById("res-grade").textContent = `Grade ${d.grade}`;
+    const gradeTile = document.getElementById("grade-tile");
+    gradeTile.className = `grade-tile grade-${String(d.grade || "c").toLowerCase()}`;
+    document.getElementById("res-grade").textContent = d.grade;
+    document.getElementById("res-score").textContent = `${d.score} / 100`;
     document.getElementById("res-domain").textContent = d.domain;
     document.getElementById("preview-domain").textContent = d.domain;
-    document.getElementById("res-meta-pill").textContent = `HTTP ${d.httpStatus} · ${d.latencyMs}ms · ${d.stats.wordCount} words`;
+    document.getElementById("res-meta-pill").textContent = `HTTP ${d.httpStatus}, ${d.latencyMs}ms, ${d.stats.wordCount} raw words`;
 
     const verdict =
       d.score >= 80
-        ? "Strong AI search foundation. A few targeted schema and llms.txt enhancements can push you to near-100%."
+        ? "Strong baseline for AI crawlers. Address the remaining items below to tighten entity and discovery coverage."
         : d.score >= 55
-          ? "Partial visibility. AI assistants can reach parts of your site, but missing discovery files or schema limit citations."
-          : "Critical visibility gaps. AI assistants likely struggle to parse or cite your site reliably today.";
+          ? "Mixed readiness. AI bots can access parts of the site, but missing discovery files or schema limit citations."
+          : "Major visibility gaps. AI crawlers are either blocked or cannot extract enough server-rendered content.";
     document.getElementById("res-verdict").textContent = verdict;
 
     document.getElementById("res-pillars").innerHTML = d.pillars
       .map((p) => {
-        const color = p.percent >= 75 ? "#059669" : p.percent >= 45 ? "#d97706" : "#dc2626";
+        const color = p.percent >= 75 ? "#157f4a" : p.percent >= 45 ? "#9a5b00" : "#b91c1c";
         return `
-          <div class="pillar-item">
-            <div class="pillar-top"><span>${esc(p.name)}</span><span>${p.score}/${p.max}</span></div>
+          <div class="pillar-row">
+            <span class="pillar-name">${esc(p.name)}</span>
             <div class="bar-track"><div class="bar-fill" style="width:${p.percent}%;background:${color};"></div></div>
+            <span class="pillar-score">${p.score} / ${p.max}</span>
           </div>
         `;
       })
@@ -145,32 +142,34 @@
     document.getElementById("res-bots").innerHTML = d.botAudit.bots
       .map((b) => {
         const label = b.status === "blocked" ? "Blocked" : b.status === "allowed" ? "Allowed" : "Open";
+        const typeLabel = b.criticalForSearch ? "Search / citation" : "Training";
+        const ruleText = b.matchedRule || "Default allow";
         return `
-          <div class="bot-chip">
-            <div>
-              <strong>${esc(b.name)}</strong>
-              <div class="bot-vendor">${esc(b.vendor)} · ${esc(b.role)}</div>
-            </div>
-            <span class="status-badge status-${esc(b.status)}">${label}</span>
-          </div>
+          <tr>
+            <td>${esc(b.name)}</td>
+            <td>${esc(b.vendor)}</td>
+            <td>${typeLabel}</td>
+            <td><span class="badge status-${esc(b.status)}">${label}</span></td>
+            <td class="rule-cell">${esc(ruleText)}</td>
+          </tr>
         `;
       })
       .join("");
 
     const critEl = document.getElementById("res-critical");
     if (!d.criticalIssues || d.criticalIssues.length === 0) {
-      critEl.innerHTML = `<div class="crit-item">No critical issues found — every check passed!</div>`;
+      critEl.innerHTML = `<div class="issue-item">All 26 checks passed.</div>`;
     } else {
       critEl.innerHTML = d.criticalIssues
         .map(
           (c) => `
-          <div class="crit-item">
-            <div class="crit-top">
+          <div class="issue-item">
+            <div class="issue-head">
               <strong>${esc(c.title)}</strong>
-              <span class="status-badge status-${esc(c.status)}">${esc(c.status.toUpperCase())}</span>
+              <span class="badge status-${esc(c.status)}">${esc(c.status)}</span>
             </div>
-            <div class="muted-sm">${esc(c.explanation)}</div>
-            <div class="crit-fix">Fix: ${esc(c.fix)}</div>
+            <div class="muted">${esc(c.explanation)}</div>
+            <div class="issue-fix">Fix: ${esc(c.fix)}</div>
           </div>
         `
         )
@@ -186,9 +185,9 @@
         <div class="check-row">
           <div>
             <strong>${esc(c.title)}</strong>
-            <div class="muted-sm">${esc(c.explanation)}</div>
+            <div class="muted">${esc(c.explanation)}</div>
           </div>
-          <span class="status-badge status-${esc(c.status)}">${c.earned}/${c.weight}</span>
+          <span class="badge status-${esc(c.status)}">${c.earned}/${c.weight}</span>
         </div>
       `
       )
@@ -212,7 +211,7 @@
         return;
       }
       verifiedKey = keyToCheck;
-      licenseStatus.textContent = `Unlocked (${data.tier.toUpperCase()} tier · ${data.creditsRemaining} site credit(s) remaining)`;
+      licenseStatus.textContent = `Verified (${data.tier} tier, ${data.creditsRemaining} site credit(s) left)`;
       downloadActions.classList.remove("hidden");
       if (data.tier === "agency") {
         agencyBox.classList.remove("hidden");
@@ -252,7 +251,7 @@
 
   downloadZipBtn.addEventListener("click", async () => {
     if (!currentScan || !verifiedKey) return;
-    licenseStatus.textContent = "Crawling up to 15 pages and building your Fix Pack .zip...";
+    licenseStatus.textContent = "Crawling up to 15 pages and building zip archive...";
     try {
       const res = await fetch("/api/fixpack/download", {
         method: "POST",
@@ -320,8 +319,8 @@
       wlFeedback.textContent = "";
       document.getElementById("modal-sub").textContent =
         selectedTier === "agency"
-          ? "Reserve the €49 Agency 10-Pack (one-time). We'll email your checkout link as soon as live billing finishes activating."
-          : "Reserve the €19 Solo Fix Pack (one-time). We'll email your checkout link as soon as live billing finishes activating.";
+          ? "Leave your email and we will send the €49 Agency 10-Pack checkout link as soon as billing finishes activating."
+          : "Leave your email and we will send the €19 Solo Fix Pack checkout link as soon as billing finishes activating.";
       modal.classList.remove("hidden");
     });
   });
@@ -345,7 +344,7 @@
       wlFeedback.textContent = data.error || "Please enter a valid email.";
       return;
     }
-    wlFeedback.textContent = "Saved! You're on the priority founder list.";
+    wlFeedback.textContent = "Saved. We will send your link shortly.";
     waitlistForm.reset();
   });
 })();

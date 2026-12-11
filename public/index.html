@@ -3,12 +3,15 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>CiteReady — AI Search (GEO) Readiness Scanner & Fix Pack</title>
-  <meta name="description" content="Check if ChatGPT, Perplexity, and Claude can read and cite your website. Instant 26-check AI search audit and ready-to-upload Fix Pack." />
+  <title>CiteReady: AI crawler and search readiness checker</title>
+  <meta name="description" content="Check if ChatGPT, Perplexity, and Claude search crawlers can read your website. Tests robots.txt across 14 bots, llms.txt, sitemaps, structured data, and server-rendered text." />
   <link rel="canonical" href="https://citeready-ofm7.onrender.com/" />
-  <meta property="og:title" content="CiteReady — AI Search (GEO) Readiness Scanner & Fix Pack" />
-  <meta property="og:description" content="Free 26-check AI Search audit across 14 AI crawlers plus ready-to-deploy llms.txt, JSON-LD, and PDF audit reports." />
+  <meta property="og:title" content="CiteReady: AI crawler and search readiness checker" />
+  <meta property="og:description" content="Tests robots.txt across 14 AI crawlers, llms.txt, sitemaps, JSON-LD, and raw HTML extractability." />
   <meta property="og:type" content="website" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -29,8 +32,8 @@
         "operatingSystem": "Web",
         "description": "Deterministic 26-check AI Search (GEO) Readiness Scanner and Fix Pack generator.",
         "offers": [
-          { "@type": "Offer", "name": "Solo Site Fix Pack", "price": "19", "priceCurrency": "EUR" },
-          { "@type": "Offer", "name": "Agency 10-Pack", "price": "49", "priceCurrency": "EUR" }
+          { "@type": "Offer", "name": "Single site fix pack", "price": "19", "priceCurrency": "EUR" },
+          { "@type": "Offer", "name": "Agency 10-site pack", "price": "49", "priceCurrency": "EUR" }
         ]
       }
     ]
@@ -40,253 +43,225 @@
 </head>
 <body>
   <header class="topbar">
-    <div class="container topbar-inner">
-      <a href="/" class="brand">
-        <span class="brand-mark">CR</span>
-        <span class="brand-name">CiteReady</span>
-        <span class="brand-tag">by Cairn Digital</span>
-      </a>
-      <nav class="nav-links">
-        <a href="#how-it-works">What We Check</a>
-        <a href="#pricing">Pricing</a>
-        <a href="#faq">FAQ</a>
+    <div class="wrap topbar-inner">
+      <a href="/" class="wordmark">CiteReady</a>
+      <nav class="nav-links" aria-label="Primary navigation">
+        <a href="#details">What gets checked</a>
+        <a href="#fix-pack">Fix pack</a>
+        <a href="/privacy.html">Privacy</a>
+        <a href="/terms.html">Terms</a>
       </nav>
     </div>
   </header>
 
-  <main>
-    <section class="hero">
-      <div class="container hero-inner">
-        <div class="eyebrow">26-Check AI Search &amp; Crawler Audit · Free, No Sign-Up</div>
-        <h1>Is your website invisible to ChatGPT, Perplexity, and Claude?</h1>
-        <p class="hero-sub">
-          AI assistants now shortlist products before buyers ever click Google. Paste any URL for an instant 14-bot crawler check, extractability score, and ready-to-deploy Fix Pack.
-        </p>
+  <main class="wrap">
+    <section class="scanner-head">
+      <h1>Check how AI search crawlers read your site</h1>
+      <p class="lead">
+        Fetches your homepage, robots.txt, llms.txt, and sitemap to run 26 technical checks across 14 bots. Free, no login.
+      </p>
 
-        <form id="scan-form" class="scan-bar" novalidate>
-          <input
-            id="url-input"
-            type="url"
-            placeholder="https://yourwebsite.com"
-            autocomplete="url"
-            required
-          />
-          <button type="submit" id="scan-btn">Run Free Audit</button>
-        </form>
+      <form id="scan-form" class="scan-form" novalidate>
+        <label for="url-input" class="sr-only">Website URL</label>
+        <input
+          id="url-input"
+          type="url"
+          placeholder="https://your-site.com"
+          autocomplete="url"
+          required
+        />
+        <button type="submit" id="scan-btn">Check URL</button>
+      </form>
 
-        <div class="sample-row">
-          <span>Try an example:</span>
-          <button type="button" class="sample-btn" data-url="https://stripe.com">stripe.com</button>
-          <button type="button" class="sample-btn" data-url="https://llmstxt.org">llmstxt.org</button>
-          <button type="button" class="sample-btn" data-url="https://vercel.com">vercel.com</button>
-        </div>
+      <div class="examples">
+        <span>Examples:</span>
+        <button type="button" class="sample-btn" data-url="https://stripe.com">stripe.com</button>
+        <button type="button" class="sample-btn" data-url="https://llmstxt.org">llmstxt.org</button>
+        <button type="button" class="sample-btn" data-url="https://vercel.com">vercel.com</button>
+      </div>
 
-        <div id="scan-error" class="error-banner hidden" role="alert"></div>
+      <div id="scan-error" class="error-box hidden" role="alert"></div>
 
-        <div id="scan-loading" class="loading-box hidden" aria-live="polite">
-          <div class="spinner"></div>
-          <div>
-            <div class="loading-title" id="loading-stage">Fetching homepage &amp; HTTP headers...</div>
-            <div class="loading-sub">Checking 14 AI crawlers, /llms.txt, JSON-LD entities, and server-rendered text</div>
-          </div>
-        </div>
+      <div id="scan-loading" class="loading-row hidden" aria-live="polite">
+        <span class="spinner" aria-hidden="true"></span>
+        <span id="loading-stage">Fetching homepage and HTTP headers...</span>
       </div>
     </section>
 
     <section id="results-section" class="results hidden">
-      <div class="container">
-        <div class="score-hero card">
-          <div class="gauge-wrap">
-            <svg viewBox="0 0 120 120" class="gauge">
-              <circle cx="60" cy="60" r="50" class="gauge-bg" />
-              <circle cx="60" cy="60" r="50" class="gauge-fg" id="gauge-arc" stroke-dasharray="314.16" stroke-dashoffset="314.16" />
-            </svg>
-            <div class="gauge-center">
-              <div class="gauge-score" id="res-score">0</div>
-              <div class="gauge-grade" id="res-grade">Grade —</div>
-            </div>
+      <div class="grade-banner">
+        <div id="grade-tile" class="grade-tile grade-c">
+          <span class="grade-letter" id="res-grade">C</span>
+        </div>
+        <div class="grade-meta">
+          <div class="domain-row">
+            <h2 id="res-domain">example.com</h2>
+            <span id="res-score" class="score-num">0 / 100</span>
+            <span id="res-meta-pill" class="http-meta">HTTP 200</span>
           </div>
-          <div class="score-summary">
-            <div class="domain-meta">
-              <strong id="res-domain">example.com</strong>
-              <span id="res-meta-pill" class="pill-muted">HTTP 200 · 0ms</span>
-            </div>
-            <h2 id="res-headline">AI Readiness Summary</h2>
-            <p id="res-verdict"></p>
-            <div class="pillar-list" id="res-pillars"></div>
+          <p id="res-verdict" class="verdict"></p>
+        </div>
+      </div>
+
+      <div class="result-block">
+        <h3>Score breakdown</h3>
+        <div id="res-pillars" class="pillar-table"></div>
+      </div>
+
+      <div class="result-block">
+        <h3>Priority issues</h3>
+        <div id="res-critical" class="issue-list"></div>
+      </div>
+
+      <div class="result-block">
+        <div class="block-head">
+          <h3>AI crawler access (14 bots)</h3>
+          <span id="res-bot-summary" class="muted"></span>
+        </div>
+        <div class="table-scroll">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Bot</th>
+                <th>Operator</th>
+                <th>Type</th>
+                <th>Status</th>
+                <th>Matched rule</th>
+              </tr>
+            </thead>
+            <tbody id="res-bots"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="result-block">
+        <div class="block-head">
+          <h3>Generated files for <span id="preview-domain"></span></h3>
+          <span class="muted">Preview from homepage</span>
+        </div>
+        <div class="tab-bar" role="tablist">
+          <button type="button" class="tab-btn active" data-tab="llms">llms.txt</button>
+          <button type="button" class="tab-btn" data-tab="schema">schema-markup.html</button>
+          <button type="button" class="tab-btn" data-tab="checklist">All 26 checks</button>
+        </div>
+        <div id="tab-llms" class="tab-panel active">
+          <pre class="code-box"><code id="code-llms"></code></pre>
+        </div>
+        <div id="tab-schema" class="tab-panel">
+          <pre class="code-box"><code id="code-schema"></code></pre>
+        </div>
+        <div id="tab-checklist" class="tab-panel">
+          <div id="all-checks-list" class="checks-list"></div>
+        </div>
+      </div>
+
+      <div class="unlock-panel" id="unlock-panel">
+        <div class="unlock-title">Already bought a fix pack?</div>
+        <p class="muted">
+          Paste your license key to crawl up to 15 pages and download the complete zip bundle (llms.txt, llms-full.txt, robots-ai-policy.txt, schema-markup.html, printable audit-report.html, and setup instructions).
+        </p>
+        <div class="unlock-controls">
+          <input id="license-input" type="text" placeholder="License key (for example CR-SOLO-XXXXXXXX)" />
+          <button type="button" id="verify-key-btn" class="btn-secondary">Verify key</button>
+          <button type="button" id="dev-key-btn" class="btn-dev hidden">Issue QA key</button>
+        </div>
+        <div id="license-status" class="muted status-note"></div>
+
+        <div id="agency-whitelabel" class="whitelabel-box hidden">
+          <div class="wl-label">Agency report branding (optional)</div>
+          <div class="wl-fields">
+            <input id="wl-agency-name" type="text" placeholder="Agency name" />
+            <input id="wl-agency-url" type="text" placeholder="https://agency-site.com" />
+            <input id="wl-client-name" type="text" placeholder="Client name" />
           </div>
         </div>
 
-        <div class="grid-2">
-          <div class="card">
-            <div class="card-head">
-              <h3>14-Bot AI Crawler Matrix</h3>
-              <span class="muted-sm" id="res-bot-summary"></span>
-            </div>
-            <div id="res-bots" class="bot-grid"></div>
-          </div>
-
-          <div class="card">
-            <div class="card-head">
-              <h3>Top 3 Priority Fixes (Free)</h3>
-              <span class="muted-sm">Highest score impact first</span>
-            </div>
-            <div id="res-critical" class="critical-list"></div>
-          </div>
-        </div>
-
-        <div class="card preview-card">
-          <div class="card-head">
-            <div>
-              <h3>Live Fix Pack Preview for <span id="preview-domain"></span></h3>
-              <p class="muted-sm">Generated specifically from your site's structure. Unlock the full 15-page crawl &amp; ready-to-upload files below.</p>
-            </div>
-          </div>
-          <div class="tab-bar">
-            <button type="button" class="tab-btn active" data-tab="llms">llms.txt</button>
-            <button type="button" class="tab-btn" data-tab="schema">JSON-LD Schema</button>
-            <button type="button" class="tab-btn" data-tab="checklist">All 26 Checks</button>
-          </div>
-          <div id="tab-llms" class="tab-panel active">
-            <pre class="code-preview"><code id="code-llms"></code></pre>
-          </div>
-          <div id="tab-schema" class="tab-panel">
-            <pre class="code-preview"><code id="code-schema"></code></pre>
-          </div>
-          <div id="tab-checklist" class="tab-panel">
-            <div id="all-checks-list" class="checks-table"></div>
-          </div>
-        </div>
-
-        <div class="card unlock-card" id="unlock-panel">
-          <div class="unlock-split">
-            <div>
-              <h3>Unlock Full Fix Pack &amp; Client PDF Report</h3>
-              <p class="muted-sm">
-                Already purchased? Paste your license key to crawl up to 15 pages and download your complete <code>.zip</code> bundle (<code>llms.txt</code>, <code>llms-full.txt</code>, <code>robots-ai-policy.txt</code>, <code>schema-markup.html</code>, <code>audit-report.html</code>, and <code>IMPLEMENTATION-GUIDE.md</code>).
-              </p>
-              <div class="unlock-row">
-                <input id="license-input" type="text" placeholder="CR-SOLO-XXXXXXXX or Polar license key" />
-                <button type="button" id="verify-key-btn" class="btn-secondary">Verify Key</button>
-                <button type="button" id="dev-key-btn" class="btn-ghost hidden">QA: Issue Test Key</button>
-              </div>
-              <div id="license-status" class="muted-sm" style="margin-top:8px;"></div>
-
-              <div id="agency-whitelabel" class="whitelabel-box hidden">
-                <div class="wl-title">Agency White-Label PDF Options</div>
-                <div class="wl-grid">
-                  <input id="wl-agency-name" type="text" placeholder="Your Agency Name" />
-                  <input id="wl-agency-url" type="text" placeholder="https://youragency.com" />
-                  <input id="wl-client-name" type="text" placeholder="Client Company Name" />
-                </div>
-              </div>
-
-              <div id="download-actions" class="download-actions hidden">
-                <button type="button" id="download-zip-btn" class="btn-primary">Download Fix Pack (.zip)</button>
-                <button type="button" id="open-report-btn" class="btn-secondary">Open Print-to-PDF Report</button>
-              </div>
-            </div>
-          </div>
+        <div id="download-actions" class="download-actions hidden">
+          <button type="button" id="download-zip-btn" class="btn-cobalt">Download fix pack (.zip)</button>
+          <button type="button" id="open-report-btn" class="btn-secondary">Open printable audit report</button>
         </div>
       </div>
     </section>
 
-    <section id="how-it-works" class="section">
-      <div class="container">
-        <h2 class="section-title">What CiteReady Audits in 5 Seconds</h2>
-        <div class="grid-3">
-          <div class="card">
-            <h3>1. AI Crawler Permissions</h3>
-            <p>Tests your <code>robots.txt</code> and headers against 14 real AI crawlers including <code>OAI-SearchBot</code>, <code>PerplexityBot</code>, <code>Claude-SearchBot</code>, and <code>GPTBot</code>.</p>
+    <section id="details" class="info-columns">
+      <div class="col-checks">
+        <h2>What gets checked</h2>
+        <dl class="check-defs">
+          <dt>Crawler access (25 pts)</dt>
+          <dd>Parses robots.txt with longest-match precedence for 14 named AI crawlers including OAI-SearchBot, PerplexityBot, Claude-SearchBot, and GPTBot, plus noindex and noai headers.</dd>
+
+          <dt>Discovery files (20 pts)</dt>
+          <dd>Checks for /llms.txt, /llms-full.txt, XML sitemaps, and Sitemap directives inside robots.txt.</dd>
+
+          <dt>Structured data (20 pts)</dt>
+          <dd>Validates JSON-LD syntax, Organization/SoftwareApplication/Product entity definitions, sameAs links, and OpenGraph tags.</dd>
+
+          <dt>Raw HTML extractability (20 pts)</dt>
+          <dd>Fetches initial server HTML without running browser JavaScript to catch empty client-side shells, thin copy, missing landmarks, and heading gaps.</dd>
+
+          <dt>Trust signals (15 pts)</dt>
+          <dd>Verifies HTTPS, canonical URLs, title/meta descriptions, links to pricing/about/privacy/terms, and response latency.</dd>
+        </dl>
+      </div>
+
+      <aside id="fix-pack" class="pack-box">
+        <h2>Optional fix pack</h2>
+        <p>
+          The diagnostic check above is free. If you want generated files tailored to your pages without writing them by hand, you can buy the 15-page export once. No subscription.
+        </p>
+
+        <div class="pack-tier">
+          <div>
+            <strong>Single site</strong>
+            <div class="muted">15-page crawl, llms.txt, llms-full.txt, robots.txt options, JSON-LD, printable report.</div>
           </div>
-          <div class="card">
-            <h3>2. Discovery &amp; Schema</h3>
-            <p>Checks for <code>/llms.txt</code>, <code>/llms-full.txt</code>, XML sitemaps, valid JSON-LD entities, and <code>sameAs</code> authority links.</p>
-          </div>
-          <div class="card">
-            <h3>3. Extractability &amp; SSR</h3>
-            <p>Flags empty JavaScript SPA shells that look blank to non-rendering bots, weak headings, and missing trust/FAQ signals.</p>
+          <div class="pack-action">
+            <span class="price">€19</span>
+            <button type="button" class="btn-cobalt buy-btn" data-tier="solo">Buy single site</button>
           </div>
         </div>
-      </div>
-    </section>
 
-    <section id="pricing" class="section pricing-sec">
-      <div class="container">
-        <h2 class="section-title">One-Time Pricing. Zero Subscriptions.</h2>
-        <p class="section-sub">Most GEO tools charge €29–€129 every month. Pay once, upload the files, and own your optimization.</p>
-        <div class="grid-2 pricing-grid">
-          <div class="card price-card">
-            <div class="price-tier">Solo Site Fix Pack</div>
-            <div class="price-amt">€19 <span>one-time</span></div>
-            <p class="muted-sm">Everything needed to make one website AI-ready today.</p>
-            <ul class="feat-list">
-              <li>Full 26-check technical diagnostic report</li>
-              <li>Up to 15-page crawl for rich <code>llms.txt</code> &amp; <code>llms-full.txt</code></li>
-              <li>Ready-to-merge AI <code>robots.txt</code> (Citation vs Training options)</li>
-              <li>Copy-paste Organization, WebSite &amp; FAQ JSON-LD</li>
-              <li>Printable executive HTML/PDF report + setup guide</li>
-            </ul>
-            <button type="button" class="btn-primary buy-btn" data-tier="solo">Get Solo Fix Pack — €19</button>
+        <div class="pack-tier">
+          <div>
+            <strong>Agency (10 sites)</strong>
+            <div class="muted">10 domain exports plus custom agency branding on the HTML/PDF audit report.</div>
           </div>
-
-          <div class="card price-card featured">
-            <div class="badge-pop">Best Value for Consultants</div>
-            <div class="price-tier">Agency 10-Pack</div>
-            <div class="price-amt">€49 <span>one-time</span></div>
-            <p class="muted-sm">Run audits and deliver client-ready files across 10 domains.</p>
-            <ul class="feat-list">
-              <li><strong>10 full Fix Pack downloads</strong> (€4.90 per client site)</li>
-              <li><strong>White-Label PDF Audit Reports</strong> with your agency branding</li>
-              <li>All 6 ready-to-deploy deliverables per client site</li>
-              <li>No recurring monthly seat fees — credits never expire</li>
-            </ul>
-            <button type="button" class="btn-primary buy-btn" data-tier="agency">Get Agency 10-Pack — €49</button>
+          <div class="pack-action">
+            <span class="price">€49</span>
+            <button type="button" class="btn-secondary buy-btn" data-tier="agency">Buy 10-site pack</button>
           </div>
         </div>
-      </div>
-    </section>
 
-    <section id="faq" class="section">
-      <div class="container faq-wrap">
-        <h2 class="section-title">Frequently Asked Questions</h2>
-        <div class="faq-list">
-          <details class="card" open>
-            <summary>Does CiteReady require installing anything or sharing credentials?</summary>
-            <p>No. The scanner only inspects publicly accessible pages (like <code>robots.txt</code>, <code>llms.txt</code>, and public HTML) over HTTPS.</p>
-          </details>
-          <details class="card">
-            <summary>What is <code>llms.txt</code> and why does it matter?</summary>
-            <p>Proposed by the <code>llmstxt.org</code> specification, <code>/llms.txt</code> gives AI agents a clean Markdown map of your product, docs, and pricing without wading through noisy navigation HTML.</p>
-          </details>
-          <details class="card">
-            <summary>Do you charge a monthly subscription?</summary>
-            <p>No. Both the €19 Solo Fix Pack and €49 Agency 10-Pack are single one-time purchases processed securely via Polar.sh (with EU VAT handled automatically).</p>
-          </details>
-        </div>
-      </div>
+        <p class="pack-foot">
+          Payments and EU VAT handled by Polar. Support: <a href="mailto:citeready@protonmail.com">citeready@protonmail.com</a>
+        </p>
+      </aside>
     </section>
   </main>
 
   <footer class="footer">
-    <div class="container footer-inner">
-      <span>CiteReady · Built by <strong>Cairn Digital</strong> · <a href="/privacy.html">Privacy</a> · <a href="/terms.html">Terms</a> · <a href="mailto:citeready@protonmail.com">citeready@protonmail.com</a></span>
-      <span>Deterministic 26-Check GEO Auditor · Zero tracking bloat</span>
+    <div class="wrap footer-inner">
+      <span>CiteReady by Cairn Digital</span>
+      <span class="footer-links">
+        <a href="/privacy.html">Privacy</a>
+        <a href="/terms.html">Terms</a>
+        <a href="mailto:citeready@protonmail.com">citeready@protonmail.com</a>
+      </span>
     </div>
   </footer>
 
   <div id="waitlist-modal" class="modal hidden" role="dialog" aria-modal="true">
-    <div class="modal-card">
+    <div class="modal-box">
       <button type="button" id="close-modal" class="modal-close" aria-label="Close">&times;</button>
-      <h3>Checkout Opening Shortly</h3>
-      <p class="muted-sm" id="modal-sub">
-        We're finalizing payment activation. Leave your email to lock in founder pricing and receive your instant checkout link.
+      <h3>Checkout opening shortly</h3>
+      <p class="muted" id="modal-sub">
+        Leave your email and we will send the checkout link once billing activation finishes.
       </p>
       <form id="waitlist-form">
         <input id="wl-email" type="email" placeholder="you@company.com" required />
-        <button type="submit" class="btn-primary" style="width:100%;margin-top:10px;">Reserve Founder Access</button>
+        <button type="submit" class="btn-cobalt" style="width:100%;margin-top:10px;">Notify me</button>
       </form>
-      <div id="wl-feedback" class="muted-sm" style="margin-top:10px;"></div>
+      <div id="wl-feedback" class="muted status-note"></div>
     </div>
   </div>
 
