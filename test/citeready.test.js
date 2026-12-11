@@ -154,10 +154,33 @@ describe("26-Check Analyzer & SPA Detection", () => {
     assert.ok(spaAudit.score < 35, `Expected < 35 for blocked SPA, got ${spaAudit.score}`);
     assert.equal(spaAudit.grade, "F");
   });
+
+  it("rejects HTML SPA-fallback responses on /robots.txt", async () => {
+    const htmlRobotsFixtures = {
+      "https://spafallback.example/": {
+        status: 200,
+        url: "https://spafallback.example/",
+        latencyMs: 100,
+        headers: new Headers(),
+        text: `<!doctype html><html><head><title>App</title><a href="https://github.com/spafallback">GitHub</a></head><body><div id="root"></div><script src="/a.js"></script><script src="/b.js"></script><script src="/c.js"></script><script src="/d.js"></script><script src="/e.js"></script></body></html>`
+      },
+      "https://spafallback.example/robots.txt": {
+        status: 200,
+        text: "<!doctype html><html><head><title>App</title></head><body><div id='root'></div></body></html>"
+      }
+    };
+    const audit = await analyzeSite("https://spafallback.example", {
+      safeFetchFn: async (u) => htmlRobotsFixtures[u] || { status: 404, text: "" }
+    });
+    assert.equal(audit.discovery.hasRobots, false);
+    assert.equal(audit.checks.find((c) => c.id === "bot-robots-present").status, "warn");
+    assert.equal(audit.checks.find((c) => c.id === "schema-jsonld-valid").status, "fail");
+    assert.deepEqual(audit.sameAsCandidates, ["https://github.com/spafallback"]);
+  });
 });
 
 describe("Fix Pack Generator & ZIP Stream", () => {
-  it("generates all 6 files with valid JSON-LD, white-label branding, and PK zip bytes", async () => {
+  it("generates all 7 files with valid JSON-LD, no fake handles, white-label branding, and PK zip bytes", async () => {
     const mockScan = {
       scanId: "test-scan-1",
       scannedAt: "2026-12-11T12:00:00Z",
@@ -170,8 +193,21 @@ describe("Fix Pack Generator & ZIP Stream", () => {
       score: 62,
       grade: "D",
       pillars: [{ name: "AI Crawler Access", score: 20, max: 25, percent: 80 }],
-      checks: [{ id: "c1", pillar: "AI Crawler Access", title: "Sample", weight: 5, earned: 5, status: "pass", explanation: "OK", fix: "" }],
+      checks: [
+        { id: "c1", pillar: "AI Crawler Access", title: "Sample Pass", weight: 5, earned: 5, status: "pass", explanation: "OK", fix: "" },
+        { id: "c2", pillar: "AI Discovery Files", title: "Sample Fail", weight: 7, earned: 0, status: "fail", explanation: "Missing", fix: "Add file" }
+      ],
       botAudit: { bots: [{ name: "OAI-SearchBot", vendor: "OpenAI", role: "AI Search", status: "allowed", matchedRule: null }] },
+      stats: { wordCount: 220, isSpaShell: false },
+      homeDigest: {
+        url: "https://acme.example/",
+        title: "Acme — Fast Ops",
+        description: "Acme automates ops workflows.",
+        h1: "Fast Ops",
+        headings: ["Pricing"],
+        snippet: "Real homepage body text explaining how Acme automates daily ops workflows."
+      },
+      sameAsCandidates: ["https://github.com/acme"],
       internalLinks: [{ url: "https://acme.example/pricing" }],
       sitemapUrls: []
     };
@@ -190,15 +226,23 @@ describe("Fix Pack Generator & ZIP Stream", () => {
       "llms-full.txt",
       "llms.txt",
       "robots-ai-policy.txt",
-      "schema-markup.html"
+      "schema-markup.html",
+      "sitemap.xml"
     ]);
     assert.ok(bundle.files["audit-report.html"].includes("NorthStar SEO"));
     assert.ok(bundle.files["audit-report.html"].includes("Acme Corp"));
+    assert.ok(bundle.files["audit-report.html"].indexOf("Sample Fail") < bundle.files["audit-report.html"].indexOf("Sample Pass"));
+    assert.ok(bundle.files["llms-full.txt"].includes("Real homepage body text explaining how Acme"));
+    assert.ok(bundle.files["sitemap.xml"].includes("<loc>https://acme.example/</loc>"));
+    assert.ok(bundle.files["schema-markup.html"].includes('<link rel="canonical"'));
+    assert.ok(bundle.files["schema-markup.html"].includes('property="og:title"'));
 
     const jsonMatch = bundle.files["schema-markup.html"].match(/<script type="application\/ld\+json">\n([\s\S]*?)\n<\/script>/);
     assert.ok(jsonMatch);
+    assert.ok(!jsonMatch[1].includes("YOUR-HANDLE"));
     const parsedSchema = JSON.parse(jsonMatch[1]);
     assert.equal(parsedSchema["@context"], "https://schema.org");
+    assert.deepEqual(parsedSchema["@graph"][0].sameAs, ["https://github.com/acme"]);
 
     const chunks = [];
     const sink = new Writable({
@@ -211,6 +255,38 @@ describe("Fix Pack Generator & ZIP Stream", () => {
     const zipBuffer = Buffer.concat(chunks);
     assert.ok(zipBuffer.length > 500);
     assert.equal(zipBuffer.subarray(0, 2).toString("utf8"), "PK");
+  });
+
+  it("generates SPA guidance templates and omits fake sameAs on empty-shell sites", async () => {
+    const spaScan = {
+      scanId: "spa-1",
+      scannedAt: "2026-12-11T12:00:00Z",
+      url: "https://spa.example/",
+      origin: "https://spa.example",
+      domain: "spa.example",
+      brandName: "SpaApp",
+      title: "SpaApp",
+      metaDesc: "SpaApp organizes bills.",
+      score: 30,
+      grade: "F",
+      pillars: [{ name: "Content Extractability & SSR", score: 0, max: 20, percent: 0 }],
+      checks: [],
+      botAudit: { bots: [] },
+      stats: { wordCount: 0, isSpaShell: true },
+      homeDigest: { url: "https://spa.example/", title: "SpaApp", description: "SpaApp organizes bills.", h1: "", headings: [], snippet: "" },
+      sameAsCandidates: [],
+      internalLinks: [],
+      sitemapUrls: []
+    };
+
+    const bundle = await generateFixPack(spaScan, { safeFetchFn: async () => ({ status: 404, text: "" }) });
+    assert.ok(bundle.files["llms.txt"].includes("Key Features & Pricing (Complete for SPA sites)"));
+    assert.ok(bundle.files["llms-full.txt"].includes("client-side JavaScript rendering"));
+    assert.ok(bundle.files["IMPLEMENTATION-GUIDE.md"].includes("Step 0 (High Priority): Fix Empty JS Shell"));
+    assert.ok(bundle.files["audit-report.html"].includes("Client-Side JavaScript Shell Detected"));
+    const jsonMatch = bundle.files["schema-markup.html"].match(/<script type="application\/ld\+json">\n([\s\S]*?)\n<\/script>/);
+    const parsed = JSON.parse(jsonMatch[1]);
+    assert.equal(parsed["@graph"][0].sameAs, undefined);
   });
 });
 

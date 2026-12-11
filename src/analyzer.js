@@ -103,6 +103,54 @@ function extractInternalLinks($, baseUrl) {
   return links;
 }
 
+const SOCIAL_HOST_RE = /^(?:www\.)?(linkedin\.com|x\.com|twitter\.com|github\.com|youtube\.com|instagram\.com)$/i;
+
+function extractSocialLinks($, baseUrl) {
+  const seen = new Set();
+  const base = new URL(baseUrl);
+  $("a[href]").each((_, el) => {
+    const href = ($(el).attr("href") || "").trim();
+    if (!href) return;
+    try {
+      const u = new URL(href, base);
+      if ((u.protocol === "https:" || u.protocol === "http:") && SOCIAL_HOST_RE.test(u.hostname)) {
+        u.hash = "";
+        const clean = u.toString();
+        if (!seen.has(clean) && seen.size < 6) {
+          seen.add(clean);
+        }
+      }
+    } catch {
+      // ignore invalid href
+    }
+  });
+  return Array.from(seen);
+}
+
+function extractHomepageDigest($, finalUrl, title, metaDesc) {
+  const h1 = $("h1").first().text().replace(/\s+/g, " ").trim();
+  const headings = [];
+  $("h2, h3").slice(0, 10).each((_, el) => {
+    const t = $(el).text().replace(/\s+/g, " ").trim();
+    if (t) headings.push(t);
+  });
+
+  const clone = cheerio.load($.html());
+  clone("script, style, noscript, svg, nav, footer, template").remove();
+  const mainText = clone("main, article").first().text().replace(/\s+/g, " ").trim();
+  const bodyText = clone("body").text().replace(/\s+/g, " ").trim();
+  const bestText = mainText.length >= 100 ? mainText : bodyText;
+
+  return {
+    url: finalUrl,
+    title: title || finalUrl,
+    description: metaDesc,
+    h1,
+    headings,
+    snippet: bestText.slice(0, 2200)
+  };
+}
+
 function makeCheck(id, pillar, title, weight, status, explanation, fix) {
   const earned = status === "pass" ? weight : status === "warn" ? Math.round(weight * 0.5) : 0;
   return { id, pillar, title, weight, earned, status, explanation, fix };
@@ -171,7 +219,12 @@ export async function analyzeSite(rawInput, options = {}) {
     fetchHelper(`${finalOrigin}/sitemap.xml`, { timeoutMs: 5000 }).catch(() => null)
   ]);
 
-  const hasRobots = Boolean(robotsRes && robotsRes.status === 200 && robotsRes.text.trim().length > 0);
+  const hasRobots = Boolean(
+    robotsRes &&
+    robotsRes.status === 200 &&
+    robotsRes.text.trim().length > 0 &&
+    !/<!doctype html|<html\b/i.test(robotsRes.text)
+  );
   const robotsText = hasRobots ? robotsRes.text : "";
   const botAudit = analyzeAiBots(robotsText, hasRobots);
 
@@ -221,6 +274,8 @@ export async function analyzeSite(rawInput, options = {}) {
   const isSpaShell = wordCount < 60 && ($("#root, #app, #__next").length > 0 || scriptCount >= 5);
 
   const internalLinks = extractInternalLinks($, finalOrigin);
+  const sameAsCandidates = extractSocialLinks($, finalOrigin);
+  const homeDigest = extractHomepageDigest($, finalUrl.toString(), title, metaDesc);
   const hasFaqSignals =
     /faq|frequently asked/i.test(bodyText) ||
     $("h2, h3").toArray().some((el) => $(el).text().trim().endsWith("?"));
@@ -315,9 +370,9 @@ export async function analyzeSite(rawInput, options = {}) {
     ),
     makeCheck(
       "schema-jsonld-valid", "Structured Data & Entity Clarity", "All JSON-LD blocks parse cleanly", 3,
-      jsonLd.invalidCount > 0 ? "fail" : jsonLd.count > 0 ? "pass" : "warn",
-      jsonLd.invalidCount > 0 ? `${jsonLd.invalidCount} JSON-LD script block(s) contain syntax errors.` : jsonLd.count > 0 ? "All JSON-LD blocks are valid JSON." : "Add valid JSON-LD to unlock entity parsing.",
-      "Fix malformed JSON inside <script type=\"application/ld+json\">."
+      jsonLd.invalidCount > 0 ? "fail" : jsonLd.count > 0 ? "pass" : "fail",
+      jsonLd.invalidCount > 0 ? `${jsonLd.invalidCount} JSON-LD script block(s) contain syntax errors.` : jsonLd.count > 0 ? "All JSON-LD blocks are valid JSON." : "No JSON-LD blocks found on the homepage.",
+      jsonLd.invalidCount > 0 ? "Fix malformed JSON inside <script type=\"application/ld+json\">." : "Add valid JSON-LD markup from schema-markup.html in your <head>."
     ),
     makeCheck(
       "schema-org-website", "Structured Data & Entity Clarity", "Organization / Product / Software entity defined", 5,
@@ -472,6 +527,8 @@ export async function analyzeSite(rawInput, options = {}) {
       isSpaShell
     },
     internalLinks,
+    sameAsCandidates,
+    homeDigest,
     sitemapUrls,
     previews: {
       llmsTxt: llmsPreview,

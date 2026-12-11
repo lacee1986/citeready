@@ -48,8 +48,10 @@ function extractPageDigest(url, html) {
 
   $("script, style, noscript, svg, nav, footer, template").remove();
   const mainEl = $("main, article").first();
-  const rawText = (mainEl.length ? mainEl.text() : $("body").text()).replace(/\s+/g, " ").trim();
-  const snippet = rawText.slice(0, 1400);
+  const mainText = mainEl.text().replace(/\s+/g, " ").trim();
+  const bodyText = $("body").text().replace(/\s+/g, " ").trim();
+  const rawText = mainText.length >= 100 ? mainText : bodyText;
+  const snippet = rawText.slice(0, 1800);
 
   return { url, title, description, h1, headings, snippet };
 }
@@ -61,6 +63,11 @@ function classifyPage(url) {
   if (/\/(about|company|team|contact|privacy|terms)/.test(p)) return "Company & Trust";
   if (/\/(blog|articles|news|resources)/.test(p)) return "Articles & Resources";
   return "Key Pages";
+}
+
+function isSpaOrThin(scanResult, pages) {
+  const homeSnippet = (pages[0]?.snippet || "").trim();
+  return Boolean(scanResult.stats?.isSpaShell) || (pages.length === 1 && homeSnippet.length < 120);
 }
 
 function buildLlmsTxt(scanResult, pages) {
@@ -83,9 +90,21 @@ function buildLlmsTxt(scanResult, pages) {
   for (const [secName, secPages] of sections.entries()) {
     lines.push(`## ${secName}`);
     for (const p of secPages) {
-      const desc = p.description || p.h1 || p.snippet.slice(0, 120);
+      const fallbackText = p.h1 || (p.snippet && p.snippet !== p.description ? p.snippet.slice(0, 120) : "");
+      const desc = p.description || fallbackText;
       lines.push(`- [${p.title}](${p.url})${desc ? `: ${desc}` : ""}`);
     }
+    lines.push("");
+  }
+
+  if (isSpaOrThin(scanResult, pages)) {
+    lines.push("## Key Features & Pricing (Complete for SPA sites)");
+    lines.push("<!-- Your site renders via client-side JavaScript, so automated crawlers only saw your page shell. Fill in 3-5 factual bullets below before uploading: -->");
+    lines.push(`- What ${scanResult.brandName} does: ${scanResult.metaDesc}`);
+    lines.push("- Who it is for: [Target customer or team]");
+    lines.push("- Pricing: [Free tier / €X per month / one-time]");
+    lines.push(`- Privacy & Security: [Key trust or data-handling facts]`);
+    lines.push(`- Documentation / Support: [${scanResult.origin}/ or support email]`);
     lines.push("");
   }
 
@@ -93,6 +112,7 @@ function buildLlmsTxt(scanResult, pages) {
 }
 
 function buildLlmsFullTxt(scanResult, pages) {
+  const thinSpa = isSpaOrThin(scanResult, pages);
   const lines = [
     `# ${scanResult.brandName} — Full AI Context Digest`,
     "",
@@ -103,15 +123,39 @@ function buildLlmsFullTxt(scanResult, pages) {
     ""
   ];
 
-  for (const p of pages) {
-    lines.push(`---`);
-    lines.push(`## ${p.title}`);
-    lines.push(`URL: ${p.url}`);
-    if (p.description) lines.push(`Summary: ${p.description}`);
-    if (p.headings.length > 0) lines.push(`Sections: ${p.headings.join(" | ")}`);
+  if (thinSpa) {
+    lines.push("NOTE: Your homepage uses client-side JavaScript rendering, so raw HTML contained little or no body copy.");
+    lines.push("Fill in the structured template sections below (or pre-render your landing page and re-scan).");
     lines.push("");
-    lines.push(p.snippet || "(No body text extracted from HTML)");
+    lines.push("## Overview");
+    lines.push(scanResult.metaDesc);
     lines.push("");
+    lines.push("## How It Works");
+    lines.push("1. [Step 1 — how a new user gets started]");
+    lines.push("2. [Step 2 — core workflow or automation]");
+    lines.push("3. [Step 3 — final outcome]");
+    lines.push("");
+    lines.push("## Pricing");
+    lines.push("- [Plan name]: [Price and included limits]");
+    lines.push("");
+    lines.push("## Common Questions");
+    lines.push(`- What does ${scanResult.brandName} do? ${scanResult.metaDesc}`);
+    lines.push("- How is user data handled? [Brief privacy/security answer]");
+    lines.push("");
+  } else {
+    for (const p of pages) {
+      lines.push(`---`);
+      lines.push(`## ${p.title}`);
+      lines.push(`URL: ${p.url}`);
+      if (p.description) lines.push(`Summary: ${p.description}`);
+      if (p.headings.length > 0) lines.push(`Sections: ${p.headings.join(" | ")}`);
+      lines.push("");
+      const bodyOut = p.snippet && p.snippet !== p.description
+        ? p.snippet
+        : "(Page copy matched summary only — consider adding detailed HTML copy)";
+      lines.push(bodyOut);
+      lines.push("");
+    }
   }
 
   return lines.join("\n").trim() + "\n";
@@ -166,18 +210,20 @@ function buildSchemaMarkupHtml(scanResult, pages) {
     }
   }
 
+  const orgNode = {
+    "@type": "Organization",
+    "@id": `${scanResult.origin}/#organization`,
+    name: scanResult.brandName,
+    url: scanResult.origin,
+    description: scanResult.metaDesc
+  };
+
+  if (Array.isArray(scanResult.sameAsCandidates) && scanResult.sameAsCandidates.length > 0) {
+    orgNode.sameAs = scanResult.sameAsCandidates;
+  }
+
   const graph = [
-    {
-      "@type": "Organization",
-      "@id": `${scanResult.origin}/#organization`,
-      name: scanResult.brandName,
-      url: scanResult.origin,
-      description: scanResult.metaDesc,
-      sameAs: [
-        "https://www.linkedin.com/company/YOUR-HANDLE",
-        "https://x.com/YOUR-HANDLE"
-      ]
-    },
+    orgNode,
     {
       "@type": "WebSite",
       "@id": `${scanResult.origin}/#website`,
@@ -195,14 +241,50 @@ function buildSchemaMarkupHtml(scanResult, pages) {
   }
 
   const jsonPayload = JSON.stringify({ "@context": "https://schema.org", "@graph": graph }, null, 2);
-  return [
-    `<!-- CiteReady Recommended JSON-LD Structured Data for ${scanResult.domain} -->`,
-    `<!-- Paste inside your <head> tag and replace placeholder sameAs social URLs -->`,
+  const lines = [
+    `<!-- CiteReady Recommended Metadata & JSON-LD for ${scanResult.domain} -->`,
+    `<!-- Safe to paste directly inside your <head> tag (zero placeholder URLs) -->`,
+    `<link rel="canonical" href="${escHtml(scanResult.url || `${scanResult.origin}/`)}" />`,
+    `<meta property="og:title" content="${escHtml(scanResult.title || scanResult.brandName)}" />`,
+    `<meta property="og:description" content="${escHtml(scanResult.metaDesc)}" />`,
+    `<meta property="og:url" content="${escHtml(scanResult.url || `${scanResult.origin}/`)}" />`,
+    `<meta property="og:type" content="website" />`,
     `<script type="application/ld+json">`,
     jsonPayload,
-    `</script>`,
-    ""
-  ].join("\n");
+    `</script>`
+  ];
+
+  if (!orgNode.sameAs) {
+    lines.push(
+      `<!-- Optional: once you have official LinkedIn/X/GitHub profiles, add "sameAs": ["https://..."] to the Organization block above -->`
+    );
+  }
+  lines.push("");
+  return lines.join("\n");
+}
+
+function buildSitemapXml(scanResult, pages) {
+  const today = new Date().toISOString().slice(0, 10);
+  const seen = new Set();
+  const urls = [];
+
+  for (const p of pages) {
+    if (p.url && !seen.has(p.url)) {
+      seen.add(p.url);
+      urls.push(p.url);
+    }
+  }
+  if (urls.length === 0) {
+    urls.push(scanResult.url || `${scanResult.origin}/`);
+  }
+
+  const entries = urls
+    .map(
+      (u) => `  <url>\n    <loc>${escHtml(u)}</loc>\n    <lastmod>${today}</lastmod>\n  </url>`
+    )
+    .join("\n");
+
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${entries}\n</urlset>\n`;
 }
 
 function escHtml(str) {
@@ -220,47 +302,64 @@ export function buildAuditReportHtml(scanResult, whiteLabel = {}) {
   const agencyUrl = (whiteLabel.agencyUrl || "").trim();
   const clientName = (whiteLabel.clientName || "").trim() || scanResult.brandName;
 
+  const statusOrder = { fail: 0, warn: 1, pass: 2 };
+  const sortedChecks = [...scanResult.checks].sort(
+    (a, b) => (statusOrder[a.status] ?? 3) - (statusOrder[b.status] ?? 3) || (b.weight - b.earned) - (a.weight - a.earned)
+  );
+
+  const searchBots = scanResult.botAudit.bots.filter((b) => b.criticalForSearch);
+  const trainingBots = scanResult.botAudit.bots.filter((b) => !b.criticalForSearch);
+
+  const spaBanner = scanResult.stats?.isSpaShell
+    ? `<div class="alert-spa">
+        <strong>Action Required: Client-Side JavaScript Shell Detected</strong>
+        <div>Your server returned ${scanResult.stats.wordCount} readable words in initial HTML. AI search crawlers that do not execute client-side JavaScript see a blank page. Pre-render or server-render your landing pages (see Step 0 in IMPLEMENTATION-GUIDE.md).</div>
+      </div>`
+    : "";
+
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <title>AI Search (GEO) Readiness Audit — ${escHtml(clientName)}</title>
   <style>
-    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #111827; margin: 0; padding: 36px; line-height: 1.5; background: #fff; }
-    .container { max-width: 900px; margin: 0 auto; }
-    .top { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #111827; padding-bottom: 16px; margin-bottom: 24px; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #0f172a; margin: 0; padding: 36px; line-height: 1.55; background: #fff; }
+    .container { max-width: 920px; margin: 0 auto; }
+    .top { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #0d6e6e; padding-bottom: 16px; margin-bottom: 22px; }
     .score-box { text-align: right; }
-    .score { font-size: 42px; font-weight: 800; line-height: 1; }
-    .grade { font-size: 14px; font-weight: 700; padding: 4px 10px; border-radius: 999px; background: #111827; color: #fff; display: inline-block; margin-top: 6px; }
-    h1 { margin: 0 0 4px; font-size: 24px; }
-    h2 { font-size: 17px; margin: 28px 0 10px; border-bottom: 1px solid #e5e7eb; padding-bottom: 6px; }
-    .meta { color: #6b7280; font-size: 13px; }
-    .pillars { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin: 16px 0; }
-    .pillar { border: 1px solid #e5e7eb; border-radius: 8px; padding: 10px; }
-    .pillar-name { font-size: 11px; color: #6b7280; font-weight: 600; text-transform: uppercase; }
-    .pillar-val { font-size: 18px; font-weight: 700; margin-top: 4px; }
+    .score { font-size: 40px; font-weight: 800; line-height: 1; color: #0f172a; }
+    .grade { font-size: 13px; font-weight: 700; padding: 4px 11px; border-radius: 6px; background: #0d6e6e; color: #fff; display: inline-block; margin-top: 6px; }
+    h1 { margin: 4px 0; font-size: 24px; }
+    h2 { font-size: 16.5px; margin: 28px 0 10px; border-bottom: 1px solid #e2e8f0; padding-bottom: 6px; color: #0f172a; }
+    .meta { color: #475569; font-size: 13px; }
+    .alert-spa { background: #fff1f2; border: 1px solid #fecdd3; border-left: 4px solid #be123c; border-radius: 8px; padding: 14px 16px; margin-bottom: 20px; font-size: 13.5px; color: #881337; }
+    .alert-spa strong { display: block; margin-bottom: 4px; font-size: 14px; }
+    .pillars { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin: 16px 0 22px; }
+    .pillar { border: 1px solid #e2e8f0; border-radius: 8px; padding: 11px; background: #f8fafc; }
+    .pillar-name { font-size: 11px; color: #475569; font-weight: 600; }
+    .pillar-val { font-size: 18px; font-weight: 700; margin-top: 4px; color: #0f172a; }
     table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 8px; }
-    th, td { border-bottom: 1px solid #e5e7eb; padding: 8px 6px; text-align: left; vertical-align: top; }
-    th { font-size: 11px; text-transform: uppercase; color: #6b7280; }
-    .pill { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; display: inline-block; }
-    .pass { background: #ecfdf5; color: #059669; }
+    th, td { border-bottom: 1px solid #e2e8f0; padding: 9px 8px; text-align: left; vertical-align: top; }
+    th { font-size: 11.5px; color: #475569; font-weight: 600; background: #f8fafc; }
+    .pill { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 6px; display: inline-block; }
+    .pass { background: #f0fdf4; color: #15803d; }
     .warn { background: #fffbeb; color: #b45309; }
-    .fail, .blocked { background: #fef2f2; color: #dc2626; }
-    .allowed, .default-allowed { background: #ecfdf5; color: #059669; }
-    @media print { body { padding: 18px; } .no-print { display: none; } }
+    .fail, .blocked { background: #fff1f2; color: #be123c; }
+    .allowed, .default-allowed { background: #f0fdf4; color: #15803d; }
+    @media print { body { padding: 16px; } .no-print { display: none; } }
   </style>
 </head>
 <body>
   <div class="container">
-    <div class="no-print" style="background:#f8fafc;border:1px solid #cbd5e1;padding:10px 14px;border-radius:8px;margin-bottom:18px;font-size:13px;display:flex;justify-content:space-between;align-items:center;">
+    <div class="no-print" style="background:#ecfdf8;border:1px solid #b7e4da;padding:10px 14px;border-radius:8px;margin-bottom:18px;font-size:13px;display:flex;justify-content:space-between;align-items:center;">
       <span>Save as PDF: click <strong>Print / Save PDF</strong> in your browser (Ctrl+P / Cmd+P).</span>
-      <button onclick="window.print()" style="background:#111827;color:#fff;border:none;padding:7px 14px;border-radius:6px;cursor:pointer;font-weight:600;">Print / Save PDF</button>
+      <button onclick="window.print()" style="background:#0d6e6e;color:#fff;border:none;padding:7px 14px;border-radius:6px;cursor:pointer;font-weight:600;">Print / Save PDF</button>
     </div>
 
     <div class="top">
       <div>
         <div class="meta">Prepared by ${escHtml(agencyName)}${agencyUrl ? ` (${escHtml(agencyUrl)})` : ""}</div>
-        <h1>AI Search (GEO) Readiness Audit: ${escHtml(clientName)}</h1>
+        <h1>AI Search Readiness Audit: ${escHtml(clientName)}</h1>
         <div class="meta">Target URL: ${escHtml(scanResult.url)} · Audited: ${escHtml(scanResult.scannedAt.slice(0, 10))}</div>
       </div>
       <div class="score-box">
@@ -268,6 +367,8 @@ export function buildAuditReportHtml(scanResult, whiteLabel = {}) {
         <div class="grade">Grade ${escHtml(scanResult.grade)}</div>
       </div>
     </div>
+
+    ${spaBanner}
 
     <div class="pillars">
       ${scanResult.pillars.map((p) => `
@@ -278,11 +379,11 @@ export function buildAuditReportHtml(scanResult, whiteLabel = {}) {
       `).join("")}
     </div>
 
-    <h2>14-Bot AI Crawler Access Matrix</h2>
+    <h2>AI Search &amp; Citation Crawlers</h2>
     <table>
-      <thead><tr><th>Crawler</th><th>Vendor</th><th>Purpose</th><th>Status</th><th>Matched Rule</th></tr></thead>
+      <thead><tr><th>Crawler</th><th>Company</th><th>Role</th><th>Status</th><th>Matched Rule</th></tr></thead>
       <tbody>
-        ${scanResult.botAudit.bots.map((b) => `
+        ${searchBots.map((b) => `
           <tr>
             <td><strong>${escHtml(b.name)}</strong></td>
             <td>${escHtml(b.vendor)}</td>
@@ -294,11 +395,27 @@ export function buildAuditReportHtml(scanResult, whiteLabel = {}) {
       </tbody>
     </table>
 
-    <h2>Full 26-Check Technical Audit & Action Plan</h2>
+    <h2>AI Model Training Crawlers</h2>
+    <table>
+      <thead><tr><th>Crawler</th><th>Company</th><th>Role</th><th>Status</th><th>Matched Rule</th></tr></thead>
+      <tbody>
+        ${trainingBots.map((b) => `
+          <tr>
+            <td><strong>${escHtml(b.name)}</strong></td>
+            <td>${escHtml(b.vendor)}</td>
+            <td>${escHtml(b.role)}</td>
+            <td><span class="pill ${escHtml(b.status)}">${escHtml(b.status)}</span></td>
+            <td>${escHtml(b.matchedRule || "Default allow")}</td>
+          </tr>
+        `).join("")}
+      </tbody>
+    </table>
+
+    <h2>26-Check Action Plan (Failing Items First)</h2>
     <table>
       <thead><tr><th>Status</th><th>Check</th><th>Finding</th><th>Recommended Fix</th></tr></thead>
       <tbody>
-        ${scanResult.checks.map((c) => `
+        ${sortedChecks.map((c) => `
           <tr>
             <td><span class="pill ${escHtml(c.status)}">${escHtml(c.status.toUpperCase())}</span></td>
             <td><strong>${escHtml(c.title)}</strong><div class="meta">${escHtml(c.pillar)} (${c.earned}/${c.weight})</div></td>
@@ -313,37 +430,52 @@ export function buildAuditReportHtml(scanResult, whiteLabel = {}) {
 </html>`;
 }
 
-function buildImplementationGuide(scanResult, crawledCount) {
-  return `# CiteReady Fix Pack Implementation Guide — ${scanResult.domain}
+function buildImplementationGuide(scanResult, pages) {
+  const spaSection = isSpaOrThin(scanResult, pages)
+    ? `## Step 0 (High Priority): Fix Empty JS Shell Detected on Your Site
+Your homepage returned only **${scanResult.stats?.wordCount ?? 0} visible words** in raw HTML because the page renders via client-side JavaScript. AI search bots that do not run browser JavaScript see a mostly blank page.
 
-Generated: ${new Date().toISOString().slice(0, 10)}
-Pages Crawled: ${crawledCount}
-Current Score: ${scanResult.score}/100 (Grade ${scanResult.grade})
-
-## What Is Inside This Fix Pack
-1. \`llms.txt\` — Curated Markdown index for ChatGPT, Claude, and Perplexity agents.
-2. \`llms-full.txt\` — Full multi-page plain-Markdown digest of your core content.
-3. \`robots-ai-policy.txt\` — Ready-to-merge \`robots.txt\` rules (includes Option A: open growth, and Option B: allow citations while blocking training).
-4. \`schema-markup.html\` — Valid JSON-LD structured data (\`Organization\`, \`WebSite\`, and starter \`FAQPage\` if Q&A headings were found).
-5. \`audit-report.html\` — Full 26-check visual executive report (open in any browser and Print -> Save as PDF).
+- **Vite / React SPA:** Pre-render your public marketing routes at build time (using \`vite-plugin-prerender\` / \`prerender-spa-plugin\`), or serve a static HTML landing page at \`/\` while keeping the logged-in app on \`/app\`.
+- **Next.js / Nuxt / Astro:** Use Server-Side Rendering (SSR) or Static Site Generation (SSG) for your public marketing pages so \`<h1>\`, copy, and pricing exist in initial HTML.
 
 ---
 
-## Step 1: Deploy \`llms.txt\` & \`llms-full.txt\` (5 minutes)
-Upload both files so they are accessible at:
+`
+    : "";
+
+  return `# CiteReady Fix Pack Implementation Guide — ${scanResult.domain}
+
+Generated: ${new Date().toISOString().slice(0, 10)}
+Pages Crawled: ${pages.length}
+Current Score: ${scanResult.score}/100 (Grade ${scanResult.grade})
+
+## What Is Inside This 7-File Fix Pack
+1. \`llms.txt\` — Curated Markdown index for ChatGPT, Claude, and Perplexity agents.
+2. \`llms-full.txt\` — Full multi-page plain-Markdown digest (or structured template for JS-rendered SPAs).
+3. \`robots-ai-policy.txt\` — Ready-to-merge \`robots.txt\` rules (Option A: open growth; Option B: allow citations while blocking training).
+4. \`sitemap.xml\` — Valid XML sitemap listing your discovered URLs.
+5. \`schema-markup.html\` — Valid canonical tag, OpenGraph metadata, and JSON-LD structured data (\`Organization\`, \`WebSite\`, and \`FAQPage\` if Q&A headings were found).
+6. \`audit-report.html\` — Full 26-check visual executive report sorted by priority (open in any browser and Print -> Save as PDF).
+7. \`IMPLEMENTATION-GUIDE.md\` — This checklist.
+
+---
+
+${spaSection}## Step 1: Deploy \`llms.txt\`, \`llms-full.txt\`, and \`sitemap.xml\` (5 minutes)
+Upload these files so they are accessible at:
 - \`${scanResult.origin}/llms.txt\`
 - \`${scanResult.origin}/llms-full.txt\`
+- \`${scanResult.origin}/sitemap.xml\`
 
 ### Platform Shortcuts
-- **Next.js / React / Vite / Astro:** Place both files in your \`public/\` folder and redeploy.
+- **Next.js / React / Vite / Astro:** Place these files in your \`public/\` folder and redeploy.
 - **Static / Cloudflare Pages / Netlify / Vercel:** Place in your publish root (\`public/\` or \`dist/\`).
-- **WordPress:** Upload both files via SFTP/File Manager to your site root (\`public_html/\`) or serve via a simple static route plugin.
+- **WordPress:** Upload via SFTP/File Manager to your site root (\`public_html/\`).
 
 ## Step 2: Update \`robots.txt\` (2 minutes)
-Open \`robots-ai-policy.txt\`, choose **Option A** (recommended) or **Option B**, and merge it into \`${scanResult.origin}/robots.txt\`.
+Open \`robots-ai-policy.txt\`, choose **Option A** (recommended) or **Option B**, and save it as \`${scanResult.origin}/robots.txt\`. *(Important for SPAs: make sure your host serves \`/robots.txt\` as \`text/plain\` instead of falling back to \`index.html\`.)*
 
-## Step 3: Add Structured Data (3 minutes)
-Open \`schema-markup.html\`, update the placeholder \`sameAs\` social links with your real LinkedIn/X/GitHub URLs, and paste the \`<script type="application/ld+json">...</script>\` block inside your homepage \`<head>\`.
+## Step 3: Add Metadata & Structured Data (3 minutes)
+Open \`schema-markup.html\` and paste the \`<link rel="canonical">\`, OpenGraph tags, and \`<script type="application/ld+json">...</script>\` block inside your homepage \`<head>\`.
 
 ## Step 4: Re-Scan & Verify
 Return to CiteReady and run a fresh scan on \`${scanResult.domain}\` to verify your updated score and AI bot matrix.
@@ -353,19 +485,19 @@ Need help? Email \`citeready@protonmail.com\`.
 }
 
 /**
- * Crawls up to 15 same-origin pages and builds the complete 6-file Fix Pack.
+ * Crawls up to 15 same-origin pages and builds the complete 7-file Fix Pack.
  */
 export async function generateFixPack(scanResult, options = {}) {
   const fetchHelper = options.safeFetchFn || safeFetch;
   const whiteLabel = options.whiteLabel || {};
 
-  const homeDigest = {
+  const homeDigest = scanResult.homeDigest || {
     url: scanResult.url,
     title: scanResult.title || scanResult.brandName,
     description: scanResult.metaDesc,
     h1: scanResult.brandName,
     headings: [],
-    snippet: scanResult.metaDesc
+    snippet: ""
   };
 
   const extraUrls = pickPagesToCrawl(scanResult, 15);
@@ -399,9 +531,10 @@ export async function generateFixPack(scanResult, options = {}) {
       "llms.txt": buildLlmsTxt(scanResult, pages),
       "llms-full.txt": buildLlmsFullTxt(scanResult, pages),
       "robots-ai-policy.txt": buildRobotsAiPolicy(scanResult),
+      "sitemap.xml": buildSitemapXml(scanResult, pages),
       "schema-markup.html": buildSchemaMarkupHtml(scanResult, pages),
       "audit-report.html": buildAuditReportHtml(scanResult, whiteLabel),
-      "IMPLEMENTATION-GUIDE.md": buildImplementationGuide(scanResult, pages.length)
+      "IMPLEMENTATION-GUIDE.md": buildImplementationGuide(scanResult, pages)
     }
   };
 }
