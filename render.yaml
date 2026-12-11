@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: citeready
+    runtime: node
+    plan: free
+    buildCommand: npm ci --omit=dev
+    startCommand: node src/server.js
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: POLAR_ORGANIZATION_ID
+        value: ""
+      - key: POLAR_SOLO_CHECKOUT_URL
+        value: ""
+      - key: POLAR_AGENCY_CHECKOUT_URL
+        value: ""
+      - key: POLAR_AGENCY_BENEFIT_ID
+        value: ""
