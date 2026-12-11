@@ -219,11 +219,16 @@ export async function analyzeSite(rawInput, options = {}) {
     fetchHelper(`${finalOrigin}/sitemap.xml`, { timeoutMs: 5000 }).catch(() => null)
   ]);
 
+  const robotsReturnedHtml = Boolean(
+    robotsRes &&
+    robotsRes.status === 200 &&
+    /<!doctype html|<html\b/i.test(robotsRes.text)
+  );
   const hasRobots = Boolean(
     robotsRes &&
     robotsRes.status === 200 &&
     robotsRes.text.trim().length > 0 &&
-    !/<!doctype html|<html\b/i.test(robotsRes.text)
+    !robotsReturnedHtml
   );
   const robotsText = hasRobots ? robotsRes.text : "";
   const botAudit = analyzeAiBots(robotsText, hasRobots);
@@ -288,6 +293,9 @@ export async function analyzeSite(rawInput, options = {}) {
   const isHttps = finalUrl.protocol === "https:";
   const noindexBlocked = metaRobots.includes("noindex") || xRobotsTag.includes("noindex");
   const noaiBlocked = metaRobots.includes("noai") || xRobotsTag.includes("noai") || metaRobots.includes("noimageai");
+  const spaNote = isSpaShell
+    ? " (in raw HTML; content rendered via client-side JS is invisible to non-JS crawlers)"
+    : "";
 
   // 26 Weighted Checks across 5 Pillars (total = 100 pts)
   const checks = [
@@ -318,9 +326,15 @@ export async function analyzeSite(rawInput, options = {}) {
     ),
     makeCheck(
       "bot-robots-present", "AI Crawler Access", "robots.txt file exists and is valid", 3,
-      hasRobots ? "pass" : "warn",
-      hasRobots ? "robots.txt responded with HTTP 200." : "No robots.txt found; bots rely on defaults without explicit AI rules or Sitemap pointer.",
-      "Publish a clean /robots.txt with explicit AI citation rules and a Sitemap directive."
+      hasRobots ? "pass" : robotsReturnedHtml ? "fail" : "warn",
+      hasRobots
+        ? "robots.txt responded with HTTP 200."
+        : robotsReturnedHtml
+          ? "Your SPA fallback is serving index.html (HTML) at /robots.txt instead of text/plain."
+          : "No robots.txt found; bots rely on defaults without explicit AI rules or Sitemap pointer.",
+      robotsReturnedHtml
+        ? "Configure your host or public/ folder to serve a real plain-text /robots.txt file."
+        : "Publish a clean /robots.txt with explicit AI citation rules and a Sitemap directive."
     ),
     makeCheck(
       "bot-meta-noai", "AI Crawler Access", "No blocking noindex / noai directives", 3,
@@ -344,7 +358,7 @@ export async function analyzeSite(rawInput, options = {}) {
     ),
     makeCheck(
       "disc-llms-full", "AI Discovery Files", "/llms-full.txt companion digest", 3,
-      hasLlmsFull ? "pass" : "warn",
+      hasLlmsFull ? "pass" : "fail",
       hasLlmsFull ? "/llms-full.txt companion Markdown digest detected." : "No /llms-full.txt companion file found for deep AI context ingestion.",
       "Include /llms-full.txt summarizing your core pages in clean Markdown."
     ),
@@ -382,8 +396,12 @@ export async function analyzeSite(rawInput, options = {}) {
     ),
     makeCheck(
       "schema-sameas", "Structured Data & Entity Clarity", "sameAs authority links in schema", 3,
-      jsonLd.hasSameAs ? "pass" : "warn",
-      jsonLd.hasSameAs ? "Schema includes sameAs links tying your brand to external profiles." : "Schema lacks sameAs links (GitHub, LinkedIn, X, Crunchbase) for entity disambiguation.",
+      jsonLd.hasSameAs ? "pass" : jsonLd.count === 0 ? "fail" : "warn",
+      jsonLd.hasSameAs
+        ? "Schema includes sameAs links tying your brand to external profiles."
+        : jsonLd.count === 0
+          ? "No JSON-LD Organization block present for sameAs links."
+          : "Schema lacks sameAs links (GitHub, LinkedIn, X, Crunchbase) for entity disambiguation.",
       "Add a sameAs array to your Organization JSON-LD."
     ),
     makeCheck(
@@ -409,13 +427,13 @@ export async function analyzeSite(rawInput, options = {}) {
     makeCheck(
       "ssr-headings", "Content Extractability & SSR", "Clean H1 + H2 heading hierarchy", 3,
       h1Count === 1 && h2Count >= 2 ? "pass" : h1Count >= 1 ? "warn" : "fail",
-      `Detected ${h1Count} H1, ${h2Count} H2, and ${h3Count} H3 heading(s).`,
+      `Detected ${h1Count} H1, ${h2Count} H2, and ${h3Count} H3 heading(s)${h1Count === 0 ? spaNote : ""}.`,
       "Use exactly one descriptive H1 and structured H2 sections."
     ),
     makeCheck(
       "ssr-landmarks", "Content Extractability & SSR", "Semantic HTML landmarks (<main>/<article>/<nav>)", 2,
       hasSemanticMain && hasSemanticNav ? "pass" : hasSemanticMain || hasSemanticNav ? "warn" : "fail",
-      hasSemanticMain ? "Semantic <main>/<article> landmark helps extractors ignore boilerplate." : "Missing semantic <main> or <article> wrapper.",
+      hasSemanticMain ? "Semantic <main>/<article> landmark helps extractors ignore boilerplate." : `Missing semantic <main> or <article> wrapper${spaNote}.`,
       "Wrap core page content in <main> or <article>."
     ),
     makeCheck(
@@ -426,8 +444,10 @@ export async function analyzeSite(rawInput, options = {}) {
     ),
     makeCheck(
       "ssr-faq", "Content Extractability & SSR", "Q&A / FAQ extractable sections", 3,
-      hasFaqSignals ? "pass" : "warn",
-      hasFaqSignals ? "Detected question-style headings or FAQ content that LLMs love to quote." : "No explicit Q&A / FAQ section detected on homepage.",
+      hasFaqSignals ? "pass" : isSpaShell ? "fail" : "warn",
+      hasFaqSignals
+        ? "Detected question-style headings or FAQ content that LLMs love to quote."
+        : `No explicit Q&A / FAQ section detected${spaNote || " on homepage"}.`,
       "Add concise question-and-answer blocks + FAQPage JSON-LD."
     ),
 
@@ -436,7 +456,7 @@ export async function analyzeSite(rawInput, options = {}) {
       "trust-https", "Trust & Citation Signals", "HTTPS enabled & canonical URL set", 4,
       isHttps && canonicalHref ? "pass" : isHttps ? "warn" : "fail",
       isHttps ? (canonicalHref ? "Served over HTTPS with canonical link." : "Served over HTTPS, but missing <link rel=\"canonical\">.") : "Site is not enforcing HTTPS.",
-      "Enforce HTTPS and add <link rel=\"canonical\">."
+      isSpaShell ? "Enforce HTTPS and inject route-specific canonical URLs dynamically per route." : "Enforce HTTPS and add <link rel=\"canonical\">."
     ),
     makeCheck(
       "trust-title-meta", "Trust & Citation Signals", "Descriptive title & meta description", 4,
@@ -447,13 +467,13 @@ export async function analyzeSite(rawInput, options = {}) {
     makeCheck(
       "trust-entity-pages", "Trust & Citation Signals", "Pricing / About / Contact links discoverable", 4,
       hasAboutOrContact && hasPricingOrOffer ? "pass" : hasAboutOrContact || hasPricingOrOffer ? "warn" : "fail",
-      `About/Contact link: ${hasAboutOrContact ? "Yes" : "No"}; Pricing/Product link: ${hasPricingOrOffer ? "Yes" : "No"}.`,
-      "Link clearly to About, Pricing, and Contact pages from the homepage."
+      `About/Contact link: ${hasAboutOrContact ? "Yes" : "No"}; Pricing/Product link: ${hasPricingOrOffer ? "Yes" : "No"}${!hasAboutOrContact || !hasPricingOrOffer ? spaNote : ""}.`,
+      "Link clearly to About, Pricing, and Contact pages in server-rendered HTML."
     ),
     makeCheck(
       "trust-legal-speed", "Trust & Citation Signals", "Privacy/Terms trust links & fast TTFB (< 2s)", 3,
       hasLegalTrust && homeRes.latencyMs < 2000 ? "pass" : hasLegalTrust || homeRes.latencyMs < 2000 ? "warn" : "fail",
-      `Response time: ${homeRes.latencyMs}ms; Privacy/Terms links: ${hasLegalTrust ? "Present" : "Not found"}.`,
+      `Response time: ${homeRes.latencyMs}ms; Privacy/Terms links: ${hasLegalTrust ? "Present" : `Not found${spaNote}`}.`,
       "Publish Privacy Policy & Terms links and keep HTML response times under 1.5s."
     )
   ];
@@ -513,6 +533,7 @@ export async function analyzeSite(rawInput, options = {}) {
     botAudit,
     discovery: {
       hasRobots,
+      robotsReturnedHtml,
       hasLlmsTxt,
       hasLlmsFull,
       hasSitemap,
@@ -524,7 +545,9 @@ export async function analyzeSite(rawInput, options = {}) {
       h2Count,
       jsonLdCount: jsonLd.count,
       jsonLdTypes: jsonLd.types,
-      isSpaShell
+      isSpaShell,
+      titleTooShort: title.length < 25,
+      descTooShort: metaDesc.length < 110
     },
     internalLinks,
     sameAsCandidates,

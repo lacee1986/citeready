@@ -11,6 +11,7 @@
   const verifyBtn = document.getElementById("verify-key-btn");
   const devKeyBtn = document.getElementById("dev-key-btn");
   const licenseStatus = document.getElementById("license-status");
+  const spaContextBox = document.getElementById("spa-context-box");
   const agencyBox = document.getElementById("agency-whitelabel");
   const downloadActions = document.getElementById("download-actions");
   const downloadZipBtn = document.getElementById("download-zip-btn");
@@ -113,6 +114,11 @@
   });
 
   function renderScan(d) {
+    if (verifiedKey && d.stats && d.stats.isSpaShell) {
+      spaContextBox.classList.remove("hidden");
+    } else {
+      spaContextBox.classList.add("hidden");
+    }
     const gradeTile = document.getElementById("grade-tile");
     gradeTile.className = `grade-tile grade-${String(d.grade || "c").toLowerCase()}`;
     document.getElementById("res-grade").textContent = d.grade;
@@ -255,6 +261,11 @@
       } else {
         agencyBox.classList.add("hidden");
       }
+      if (currentScan && currentScan.stats && currentScan.stats.isSpaShell) {
+        spaContextBox.classList.remove("hidden");
+      } else {
+        spaContextBox.classList.add("hidden");
+      }
       return data;
     } catch {
       setLicenseStatus("Network error while checking key.", "error");
@@ -297,6 +308,15 @@
     };
   }
 
+  function spaContextPayload() {
+    if (!currentScan || !currentScan.stats || !currentScan.stats.isSpaShell) return {};
+    return {
+      routes: document.getElementById("spa-routes").value.trim(),
+      pricing: document.getElementById("spa-pricing").value.trim(),
+      summary: document.getElementById("spa-summary").value.trim()
+    };
+  }
+
   downloadZipBtn.addEventListener("click", async () => {
     if (!currentScan || !verifiedKey) return;
     downloadZipBtn.disabled = true;
@@ -312,7 +332,8 @@
           licenseKey: verifiedKey,
           scanId: currentScan.scanId,
           url: currentScan.url,
-          whiteLabel: whiteLabelPayload()
+          whiteLabel: whiteLabelPayload(),
+          spaContext: spaContextPayload()
         })
       });
       if (!res.ok) {

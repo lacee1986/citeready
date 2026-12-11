@@ -603,7 +603,11 @@ button:disabled { opacity: 0.65; cursor: wait; }
 }
 .wl-label { font-size: 13px; font-weight: 600; margin-bottom: 8px; }
 .wl-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px; }
-.wl-fields input { padding: 9px 12px; border: 1px solid var(--border-strong); border-radius: 8px; font-size: 13.5px; }
+.wl-fields input, .spa-fields input, .spa-fields textarea {
+  padding: 9px 12px; border: 1px solid var(--border-strong); border-radius: 8px; font-size: 13.5px; font-family: var(--sans); width: 100%;
+}
+.spa-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.spa-fields textarea { grid-column: 1 / -1; resize: vertical; }
 .download-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
 
 /* Sections */

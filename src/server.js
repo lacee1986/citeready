@@ -196,7 +196,8 @@ export function createApp(options = {}) {
       }
 
       const whiteLabel = consume.license.tier === "agency" ? req.body?.whiteLabel || {} : {};
-      const bundle = await generatePackFn(scan, { whiteLabel });
+      const spaContext = req.body?.spaContext && typeof req.body.spaContext === "object" ? req.body.spaContext : {};
+      const bundle = await generatePackFn(scan, { whiteLabel, spaContext });
       const safeDomain = scan.domain.replace(/[^a-z0-9.-]/gi, "-");
 
       res.setHeader("Content-Type", "application/zip");
