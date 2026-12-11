@@ -42,3 +42,5 @@ Allow: /
 
 User-agent: CCBot
 Allow: /
+
+Sitemap: https://citeready-ofm7.onrender.com/sitemap.xml

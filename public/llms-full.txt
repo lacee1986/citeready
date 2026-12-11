@@ -1,0 +1,19 @@
+# CiteReady — Full AI Search (GEO) Overview
+
+> CiteReady is a deterministic 26-check AI Search (GEO) Readiness Scanner and Fix Pack generator operated by Cairn Digital.
+
+Canonical URL: https://citeready-ofm7.onrender.com/
+Support Email: citeready@protonmail.com
+
+---
+
+## What the Free Audit Checks
+1. **AI Crawler Access (25 pts):** Parses `robots.txt` across 14 named AI crawlers (`OAI-SearchBot`, `PerplexityBot`, `Claude-SearchBot`, `ChatGPT-User`, `GPTBot`, `ClaudeBot`, `Google-Extended`, `Applebot-Extended`, `Meta-ExternalAgent`, `Amazonbot`, `DuckAssistBot`, `cohere-ai`, `Bytespider`, `CCBot`) and inspects `noindex`/`noai` directives.
+2. **AI Discovery Files (20 pts):** Checks `/llms.txt`, `/llms-full.txt`, `/sitemap.xml`, and `Sitemap:` declarations in `robots.txt`.
+3. **Structured Data & Entity Clarity (20 pts):** Validates JSON-LD syntax, `Organization`/`WebSite`/`SoftwareApplication` entities, `sameAs` links, and OpenGraph tags.
+4. **Content Extractability & SSR (20 pts):** Flags empty JS SPA shells, checks raw visible word count, heading hierarchy, semantic HTML landmarks, text-to-HTML ratio, and FAQ/Q&A sections.
+5. **Trust & Citation Signals (15 pts):** Checks HTTPS, canonical tags, title/meta descriptions, pricing/about/contact links, privacy/terms pages, and server response latency.
+
+## One-Time Pricing (No Subscriptions)
+- **Solo Site Fix Pack (€19 one-time):** Crawls up to 15 pages and generates a `.zip` containing `llms.txt`, `llms-full.txt`, `robots-ai-policy.txt`, `schema-markup.html`, `audit-report.html`, and `IMPLEMENTATION-GUIDE.md`.
+- **Agency 10-Pack (€49 one-time):** 10 full Fix Pack downloads plus custom white-label branding on PDF audit reports.

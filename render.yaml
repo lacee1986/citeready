@@ -10,10 +10,10 @@ services:
       - key: NODE_ENV
         value: production
       - key: POLAR_ORGANIZATION_ID
-        value: ""
+        sync: false
       - key: POLAR_SOLO_CHECKOUT_URL
-        value: ""
+        sync: false
       - key: POLAR_AGENCY_CHECKOUT_URL
-        value: ""
+        sync: false
       - key: POLAR_AGENCY_BENEFIT_ID
-        value: ""
+        sync: false
