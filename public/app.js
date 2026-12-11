@@ -21,6 +21,14 @@
   const waitlistForm = document.getElementById("waitlist-form");
   const wlFeedback = document.getElementById("wl-feedback");
 
+  const HUMAN_BOT_LABELS = {
+    "OAI-SearchBot": "ChatGPT Search",
+    "ChatGPT-User": "ChatGPT Live Link Reader",
+    PerplexityBot: "Perplexity Search",
+    "Claude-SearchBot": "Claude Search",
+    DuckAssistBot: "DuckDuckGo AI Answers"
+  };
+
   let appConfig = { paymentsLive: false, soloCheckoutUrl: "", agencyCheckoutUrl: "", devMode: false };
   let currentScan = null;
   let verifiedKey = null;
@@ -71,7 +79,7 @@
       "Fetching homepage and HTTP headers...",
       "Checking 14 AI crawlers in robots.txt...",
       "Inspecting /llms.txt, sitemaps, and JSON-LD...",
-      "Scoring 26 technical checks..."
+      "Calculating your 26-check readiness score..."
     ];
     let stageIdx = 0;
     loadingStage.textContent = stages[0];
@@ -111,24 +119,23 @@
     document.getElementById("res-score").textContent = `${d.score} / 100`;
     document.getElementById("res-domain").textContent = d.domain;
     document.getElementById("preview-domain").textContent = d.domain;
-    document.getElementById("res-meta-pill").textContent = `HTTP ${d.httpStatus}, ${d.latencyMs}ms, ${d.stats.wordCount} raw words`;
+    document.getElementById("res-meta-pill").textContent = `HTTP ${d.httpStatus}, ${d.latencyMs}ms response, ${d.stats.wordCount} readable words`;
 
     const verdict =
       d.score >= 80
-        ? "Strong baseline for AI crawlers. Address the remaining items below to tighten entity and discovery coverage."
+        ? "Strong AI search readiness. Fixing the remaining items below will tighten brand citations."
         : d.score >= 55
-          ? "Mixed readiness. AI bots can access parts of the site, but missing discovery files or schema limit citations."
-          : "Major visibility gaps. AI crawlers are either blocked or cannot extract enough server-rendered content.";
+          ? "Mixed readiness. AI assistants can reach parts of your site, but missing discovery files or schema hold back citations."
+          : "Critical visibility gaps. AI assistants are either blocked or cannot read enough content from your initial HTML.";
     document.getElementById("res-verdict").textContent = verdict;
 
     document.getElementById("res-pillars").innerHTML = d.pillars
       .map((p) => {
-        const color = p.percent >= 75 ? "#157f4a" : p.percent >= 45 ? "#9a5b00" : "#b91c1c";
+        const color = p.percent >= 75 ? "#15803d" : p.percent >= 45 ? "#b45309" : "#be123c";
         return `
-          <div class="pillar-row">
-            <span class="pillar-name">${esc(p.name)}</span>
+          <div class="pillar-item">
+            <div class="pillar-top"><span>${esc(p.name)}</span><span>${p.score}/${p.max}</span></div>
             <div class="bar-track"><div class="bar-fill" style="width:${p.percent}%;background:${color};"></div></div>
-            <span class="pillar-score">${p.score} / ${p.max}</span>
           </div>
         `;
       })
@@ -136,21 +143,38 @@
 
     document.getElementById("res-bot-summary").textContent =
       d.botAudit.blockedCount === 0
-        ? "All 14 bots allowed"
-        : `${d.botAudit.blockedCount} of 14 bots blocked`;
+        ? "All 14 crawlers allowed"
+        : `${d.botAudit.blockedCount} of 14 crawlers blocked`;
 
-    document.getElementById("res-bots").innerHTML = d.botAudit.bots
+    const searchBots = d.botAudit.bots.filter((b) => b.criticalForSearch);
+    const trainingBots = d.botAudit.bots.filter((b) => !b.criticalForSearch);
+
+    document.getElementById("res-search-bots").innerHTML = searchBots
       .map((b) => {
         const label = b.status === "blocked" ? "Blocked" : b.status === "allowed" ? "Allowed" : "Open";
-        const typeLabel = b.criticalForSearch ? "Search / citation" : "Training";
-        const ruleText = b.matchedRule || "Default allow";
+        const humanName = HUMAN_BOT_LABELS[b.name] || b.name;
+        const ruleInfo = b.matchedRule ? ` (${b.matchedRule})` : "";
+        return `
+          <div class="search-bot-row">
+            <div>
+              <div class="bot-human">${esc(humanName)}</div>
+              <div class="bot-tech">${esc(b.name)}${esc(ruleInfo)}</div>
+            </div>
+            <span class="badge status-${esc(b.status)}">${label}</span>
+          </div>
+        `;
+      })
+      .join("");
+
+    document.getElementById("res-training-bots").innerHTML = trainingBots
+      .map((b) => {
+        const label = b.status === "blocked" ? "Blocked" : b.status === "allowed" ? "Allowed" : "Open";
         return `
           <tr>
             <td>${esc(b.name)}</td>
             <td>${esc(b.vendor)}</td>
-            <td>${typeLabel}</td>
             <td><span class="badge status-${esc(b.status)}">${label}</span></td>
-            <td class="rule-cell">${esc(ruleText)}</td>
+            <td><code>${esc(b.matchedRule || "Default allow")}</code></td>
           </tr>
         `;
       })
@@ -158,18 +182,18 @@
 
     const critEl = document.getElementById("res-critical");
     if (!d.criticalIssues || d.criticalIssues.length === 0) {
-      critEl.innerHTML = `<div class="issue-item">All 26 checks passed.</div>`;
+      critEl.innerHTML = `<div class="fix-item">All 26 technical checks passed.</div>`;
     } else {
       critEl.innerHTML = d.criticalIssues
         .map(
           (c) => `
-          <div class="issue-item">
-            <div class="issue-head">
+          <div class="fix-item">
+            <div class="fix-top">
               <strong>${esc(c.title)}</strong>
               <span class="badge status-${esc(c.status)}">${esc(c.status)}</span>
             </div>
             <div class="muted">${esc(c.explanation)}</div>
-            <div class="issue-fix">Fix: ${esc(c.fix)}</div>
+            <div class="fix-how">How to fix: ${esc(c.fix)}</div>
           </div>
         `
         )
@@ -369,7 +393,7 @@
       document.getElementById("modal-sub").textContent =
         selectedTier === "agency"
           ? "Leave your email and we will send the €49 Agency 10-Pack checkout link as soon as billing finishes activating."
-          : "Leave your email and we will send the €19 Solo Fix Pack checkout link as soon as billing finishes activating.";
+          : "Leave your email and we will send the €19 Single Site Fix Pack checkout link as soon as billing finishes activating.";
       modal.classList.remove("hidden");
     });
   });
